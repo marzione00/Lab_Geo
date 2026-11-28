@@ -421,3 +421,34 @@ generatori$M17 <- function(g) {
   })
   do.call(rbind, parti)
 }
+
+# M18 · Direzioni: per ogni gruppo angoli di von Mises (algoritmo di Best e Fisher) con direzione media e
+# concentrazione dichiarate; per i dati assiali il campionamento avviene sugli angoli doppi, poi dimezzati.
+generatori$M18 <- function(g) {
+  rvm <- function(n, mu, kappa) {
+    if (kappa < 1e-6) return(runif(n, 0, 2 * pi))
+    a <- 1 + sqrt(1 + 4 * kappa^2)
+    b <- (a - sqrt(2 * a)) / (2 * kappa)
+    r <- (1 + b^2) / (2 * b)
+    out <- numeric(n)
+    i <- 0
+    while (i < n) {
+      u <- runif(3)
+      z <- cos(pi * u[1])
+      f <- (1 + r * z) / (r + z)
+      c <- kappa * (r - f)
+      if (c * (2 - c) - u[2] > 0 || log(c / u[2]) + 1 - c >= 0) {
+        i <- i + 1
+        out[i] <- (mu + sign(u[3] - 0.5) * acos(f)) %% (2 * pi)
+      }
+    }
+    out
+  }
+  k <- if (isTRUE(g$assiale)) 2 else 1
+  parti <- lapply(seq_along(g$gruppi), function(j) {
+    th <- rvm(g$n[[j]], k * g$media[[j]] * pi / 180, g$kappa[[j]]) / k * 180 / pi
+    data.frame(misura = sprintf("%s%03d", g$prefissi[[j]], seq_len(g$n[[j]])), gruppo = g$gruppi[[j]],
+               azimut = round(th %% (360 / k)) %% (360 / k))
+  })
+  do.call(rbind, parti)
+}
