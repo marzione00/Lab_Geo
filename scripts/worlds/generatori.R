@@ -467,3 +467,19 @@ generatori$M19 <- function(g) {
   data.frame(analisi = sprintf("%s%02d", g$prefisso, seq_len(n)), eta = round(x[o], g$cifre),
              sigma = round(sig[o], g$cifre))
 }
+
+# M20 · Conteggi: unità con gruppo binario, esposizione e covariata uniformi fra due limiti (eventualmente
+# diversi per il secondo gruppo); media = esposizione × exp(b0 + bx·x + bg·gruppo) × fattore gamma di
+# media 1 (forma k, assente se k = 0); conteggi di Poisson con quella media.
+generatori$M20 <- function(g) {
+  n <- g$n
+  gr <- rbinom(n, 1, g$p2)
+  e2 <- if (is.null(g$esp2)) g$esp else g$esp2
+  esp <- round(ifelse(gr == 1, runif(n, e2[[1]], e2[[2]]), runif(n, g$esp[[1]], g$esp[[2]])), g$cifre_esp)
+  x2 <- if (is.null(g$x2)) g$x else g$x2
+  x <- round(ifelse(gr == 1, runif(n, x2[[1]], x2[[2]]), runif(n, g$x[[1]], g$x[[2]])), g$cifre_x)
+  fr <- if (g$k > 0) rgamma(n, g$k, g$k) else 1
+  mu <- esp * exp(g$b0 + g$bx * x + g$bg * gr) * fr
+  data.frame(unita = sprintf("%s%03d", g$prefisso, seq_len(n)), conteggio = rpois(n, mu), esposizione = esp, x = x,
+             gruppo = ifelse(gr == 1, g$gruppi[[2]], g$gruppi[[1]]))
+}
