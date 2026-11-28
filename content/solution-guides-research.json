@@ -1990,5 +1990,167 @@
       "Il logaritmo richiede una grandezza in scala di rapporti, con uno zero fisico: una temperatura in gradi Celsius non lo è.",
       "Una copertura vicina al 95% su pochi mesi di verifica è compatibile con bande troppo larghe o troppo strette: servono molte verifiche indipendenti."
     ]
+  },
+  "mondo-M11-b": {
+    "introduction": "I valori misurati in luoghi vicini tendono a somigliarsi, e questa dipendenza si misura, si modella e si usa per prevedere i luoghi non campionati. La soluzione calcola l’indice di Moran con un test di permutazione, stima il semivariogramma con un modello esponenziale e valuta le previsioni IDW escludendo siti o blocchi, con la media dei siti rimasti come riferimento.",
+    "hints": [
+      "Una tendenza che attraversa tutta l’area rende simili i siti vicini: l’indice di Moran distingue questa somiglianza da una dipendenza locale?",
+      "Se i campioni formano gruppi compatti, che cosa resta disponibile per la previsione quando si esclude un solo sito?",
+      "Che parte della variabilità può prevedere un’interpolazione quando la pepita vale metà della soglia?"
+    ],
+    "stages": [
+      {
+        "title": "Preparare coordinate e valori",
+        "blocks": [0],
+        "explanation": "Il codice copia coordinate e valori, verifica l’assenza di valori mancanti e di siti coincidenti e stima un piano lm(z ~ x + y). Con la tendenza rimossa l’analisi usa i residui del piano, altrimenti gli scarti dalla media; D contiene le distanze fra tutte le coppie di siti.",
+        "observe": "Con i parametri iniziali l’analisi usa 125 siti."
+      },
+      {
+        "title": "Misurare l’associazione con l’indice di Moran",
+        "blocks": [1],
+        "explanation": "Ogni sito riceve peso 1 verso i suoi k vicini più prossimi; la matrice viene resa simmetrica. moran calcola l’indice dagli scarti dalla media, e replicate lo ricalcola su 499 permutazioni dei valori fra i siti, che conservano la geometria. Il valore p conta le permutazioni con indice almeno pari a quello osservato.",
+        "observe": "Con 125 siti e 6 vicini l’indice vale 0,313, con p = 0,002."
+      },
+      {
+        "title": "Stimare il semivariogramma",
+        "blocks": [2],
+        "explanation": "Per ogni coppia il codice calcola distanza e semidifferenza quadratica, poi media le coppie in 12 classi di distanza fino a metà della distanza massima. optim stima pepita, contributo e range pratico del modello esponenziale minimizzando gli scarti quadratici pesati con il numero di coppie, entro limiti che mantengono i parametri positivi.",
+        "observe": "La pepita vale il 41,1% della soglia e il range pratico 9,75 km."
+      },
+      {
+        "title": "Validare le previsioni IDW",
+        "blocks": [3],
+        "explanation": "Il codice esclude a turno un sito oppure un blocco della griglia 4 × 4, stima con i siti rimasti la tendenza, quando richiesta, e prevede i siti esclusi con la funzione idw di R/lab-common.R; come riferimento usa la media dei siti rimasti. Gli errori di tutti i siti danno i due RMSE e il loro rapporto.",
+        "observe": "Il rapporto fra l’RMSE di IDW e quello della media vale 0,801."
+      },
+      {
+        "title": "Rappresentare carta, semivariogramma e validazione",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la previsione IDW su una griglia di 60 × 60 nodi con tutti i siti, indicati dai cerchi. Il secondo mostra le semivarianze delle classi, con area proporzionale al numero di coppie, il modello stimato e le linee di pepita e soglia. Il terzo confronta valori osservati e previsioni della validazione con la diagonale.",
+        "observe": "La carta forma macchie attorno ai gruppi di parcelle e diventa uniforme negli spazi vuoti fra di essi; il semivariogramma sale nei primi chilometri, e nella validazione per esclusione di una parcella i punti seguono la diagonale con una dispersione ampia."
+      }
+    ],
+    "interpretation": [
+      "Escludendo una parcella alla volta, IDW ha RMSE 50,5 Mg/ha contro 63 Mg/ha della media, con rapporto 0,801: le parcelle dello stesso gruppo, rimaste nella stima, forniscono vicini a poche centinaia di metri. Escludendo un blocco di 12,5 km di lato alla volta il rapporto sale a 1,04: lontano dai campioni la carta interpolata non migliora la media, come nel caso descritto da Ploton e colleghi.",
+      "Il range pratico stimato, 9,75 km, è inferiore al lato dei blocchi, per cui le parcelle di un blocco escluso hanno pochi vicini correlati fra quelle rimaste. Con 6 vicini l’indice di Moran vale 0,313; con 12 scende a 0,133, perché i pesi raggiungono parcelle di altri gruppi, distanti e poco correlate."
+    ],
+    "alternatives": [
+      "Il kriging ordinario, per esempio con il pacchetto gstat, usa il modello del semivariogramma per scegliere i pesi e fornisce la varianza di previsione.",
+      "L’indice di Geary e gli indicatori locali di associazione spaziale (LISA) descrivono la dipendenza in modo complementare all’indice di Moran.",
+      "Una validazione a blocchi con lato scelto in base al range del semivariogramma rende i gruppi esclusi approssimativamente indipendenti da quelli usati per la stima."
+    ],
+    "pitfalls": [
+      "Un indice di Moran elevato su dati con una tendenza regionale misura soprattutto la tendenza; la dipendenza locale si studia sui residui.",
+      "Con campioni raggruppati l’esclusione di un sito alla volta lascia nella stima i vicini dello stesso gruppo e rende ottimistica la validazione.",
+      "Oltre metà della distanza massima le classi del semivariogramma si basano su coppie di siti di margine e diventano instabili."
+    ]
+  },
+  "mondo-M11-e": {
+    "introduction": "I valori misurati in luoghi vicini tendono a somigliarsi, e questa dipendenza si misura, si modella e si usa per prevedere i luoghi non campionati. La soluzione calcola l’indice di Moran con un test di permutazione, stima il semivariogramma con un modello esponenziale e valuta le previsioni IDW escludendo siti o blocchi, con la media dei siti rimasti come riferimento.",
+    "hints": [
+      "Una tendenza che attraversa tutta l’area rende simili i siti vicini: l’indice di Moran distingue questa somiglianza da una dipendenza locale?",
+      "Se i campioni formano gruppi compatti, che cosa resta disponibile per la previsione quando si esclude un solo sito?",
+      "Che parte della variabilità può prevedere un’interpolazione quando la pepita vale metà della soglia?"
+    ],
+    "stages": [
+      {
+        "title": "Preparare coordinate e valori",
+        "blocks": [0],
+        "explanation": "Il codice copia coordinate e valori, verifica l’assenza di valori mancanti e di siti coincidenti e stima un piano lm(z ~ x + y). Con la tendenza rimossa l’analisi usa i residui del piano, altrimenti gli scarti dalla media; D contiene le distanze fra tutte le coppie di siti.",
+        "observe": "Con i parametri iniziali l’analisi usa 110 siti."
+      },
+      {
+        "title": "Misurare l’associazione con l’indice di Moran",
+        "blocks": [1],
+        "explanation": "Ogni sito riceve peso 1 verso i suoi k vicini più prossimi; la matrice viene resa simmetrica. moran calcola l’indice dagli scarti dalla media, e replicate lo ricalcola su 499 permutazioni dei valori fra i siti, che conservano la geometria. Il valore p conta le permutazioni con indice almeno pari a quello osservato.",
+        "observe": "Con 110 siti e 6 vicini l’indice vale 0,882, con p = 0,002."
+      },
+      {
+        "title": "Stimare il semivariogramma",
+        "blocks": [2],
+        "explanation": "Per ogni coppia il codice calcola distanza e semidifferenza quadratica, poi media le coppie in 12 classi di distanza fino a metà della distanza massima. optim stima pepita, contributo e range pratico del modello esponenziale minimizzando gli scarti quadratici pesati con il numero di coppie, entro limiti che mantengono i parametri positivi.",
+        "observe": "La pepita vale il 0% della soglia e il range pratico 116 km."
+      },
+      {
+        "title": "Validare le previsioni IDW",
+        "blocks": [3],
+        "explanation": "Il codice esclude a turno un sito oppure un blocco della griglia 4 × 4, stima con i siti rimasti la tendenza, quando richiesta, e prevede i siti esclusi con la funzione idw di R/lab-common.R; come riferimento usa la media dei siti rimasti. Gli errori di tutti i siti danno i due RMSE e il loro rapporto.",
+        "observe": "Il rapporto fra l’RMSE di IDW e quello della media vale 0,41."
+      },
+      {
+        "title": "Rappresentare carta, semivariogramma e validazione",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la previsione IDW su una griglia di 60 × 60 nodi con tutti i siti, indicati dai cerchi. Il secondo mostra le semivarianze delle classi, con area proporzionale al numero di coppie, il modello stimato e le linee di pepita e soglia. Il terzo confronta valori osservati e previsioni della validazione con la diagonale.",
+        "observe": "La carta passa dai toni caldi a ovest a quelli freddi a est; il semivariogramma dei valori cresce lungo tutto l’intervallo di distanze senza appiattirsi, e nella validazione i punti seguono la diagonale."
+      }
+    ],
+    "interpretation": [
+      "Con la tendenza conservata l’indice di Moran vale 0,882 e il semivariogramma cresce senza raggiungere una soglia: il range stimato, 116 km, si ferma al limite superiore consentito al modello. Rimossa la tendenza, l’indice scende a 0,0928, con p = 0,036, e il semivariogramma dei residui raggiunge la soglia a 6,96 km, vicino agli 8 km del generatore, con una pepita pari al 45% della soglia.",
+      "Nella validazione a blocchi IDW sui valori ha rapporto 0,621 con la media; con la tendenza rimossa e aggiunta alle previsioni il rapporto scende a 0,366. Un blocco escluso al margine orientale lascia a IDW soltanto siti situati più a ovest, con granuli più grossi, e la media pesata non può scendere sotto il minimo dei valori rimasti; il piano stimato porta l’informazione regionale dentro il blocco."
+    ],
+    "alternatives": [
+      "Il kriging ordinario, per esempio con il pacchetto gstat, usa il modello del semivariogramma per scegliere i pesi e fornisce la varianza di previsione.",
+      "L’indice di Geary e gli indicatori locali di associazione spaziale (LISA) descrivono la dipendenza in modo complementare all’indice di Moran.",
+      "Una validazione a blocchi con lato scelto in base al range del semivariogramma rende i gruppi esclusi approssimativamente indipendenti da quelli usati per la stima."
+    ],
+    "pitfalls": [
+      "Un indice di Moran elevato su dati con una tendenza regionale misura soprattutto la tendenza; la dipendenza locale si studia sui residui.",
+      "Con campioni raggruppati l’esclusione di un sito alla volta lascia nella stima i vicini dello stesso gruppo e rende ottimistica la validazione.",
+      "Oltre metà della distanza massima le classi del semivariogramma si basano su coppie di siti di margine e diventano instabili."
+    ]
+  },
+  "mondo-M11-f": {
+    "introduction": "I valori misurati in luoghi vicini tendono a somigliarsi, e questa dipendenza si misura, si modella e si usa per prevedere i luoghi non campionati. La soluzione calcola l’indice di Moran con un test di permutazione, stima il semivariogramma con un modello esponenziale e valuta le previsioni IDW escludendo siti o blocchi, con la media dei siti rimasti come riferimento.",
+    "hints": [
+      "Una tendenza che attraversa tutta l’area rende simili i siti vicini: l’indice di Moran distingue questa somiglianza da una dipendenza locale?",
+      "Se i campioni formano gruppi compatti, che cosa resta disponibile per la previsione quando si esclude un solo sito?",
+      "Che parte della variabilità può prevedere un’interpolazione quando la pepita vale metà della soglia?"
+    ],
+    "stages": [
+      {
+        "title": "Preparare coordinate e valori",
+        "blocks": [0],
+        "explanation": "Il codice copia coordinate e valori, verifica l’assenza di valori mancanti e di siti coincidenti e stima un piano lm(z ~ x + y). Con la tendenza rimossa l’analisi usa i residui del piano, altrimenti gli scarti dalla media; D contiene le distanze fra tutte le coppie di siti.",
+        "observe": "Con i parametri iniziali l’analisi usa 200 siti."
+      },
+      {
+        "title": "Misurare l’associazione con l’indice di Moran",
+        "blocks": [1],
+        "explanation": "Ogni sito riceve peso 1 verso i suoi k vicini più prossimi; la matrice viene resa simmetrica. moran calcola l’indice dagli scarti dalla media, e replicate lo ricalcola su 499 permutazioni dei valori fra i siti, che conservano la geometria. Il valore p conta le permutazioni con indice almeno pari a quello osservato.",
+        "observe": "Con 200 siti e 6 vicini l’indice vale 0,268, con p = 0,002."
+      },
+      {
+        "title": "Stimare il semivariogramma",
+        "blocks": [2],
+        "explanation": "Per ogni coppia il codice calcola distanza e semidifferenza quadratica, poi media le coppie in 12 classi di distanza fino a metà della distanza massima. optim stima pepita, contributo e range pratico del modello esponenziale minimizzando gli scarti quadratici pesati con il numero di coppie, entro limiti che mantengono i parametri positivi.",
+        "observe": "La pepita vale il 53,8% della soglia e il range pratico 173 m."
+      },
+      {
+        "title": "Validare le previsioni IDW",
+        "blocks": [3],
+        "explanation": "Il codice esclude a turno un sito oppure un blocco della griglia 4 × 4, stima con i siti rimasti la tendenza, quando richiesta, e prevede i siti esclusi con la funzione idw di R/lab-common.R; come riferimento usa la media dei siti rimasti. Gli errori di tutti i siti danno i due RMSE e il loro rapporto.",
+        "observe": "Il rapporto fra l’RMSE di IDW e quello della media vale 0,885."
+      },
+      {
+        "title": "Rappresentare carta, semivariogramma e validazione",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la previsione IDW su una griglia di 60 × 60 nodi con tutti i siti, indicati dai cerchi. Il secondo mostra le semivarianze delle classi, con area proporzionale al numero di coppie, il modello stimato e le linee di pepita e soglia. Il terzo confronta valori osservati e previsioni della validazione con la diagonale.",
+        "observe": "La carta mostra macchie piccole attorno ai singoli punti; il semivariogramma parte da una pepita pari a circa metà della soglia e vi si avvicina oltre i 100 m, e nella validazione i punti formano una nuvola ampia attorno alla diagonale."
+      }
+    ],
+    "interpretation": [
+      "La pepita vale il 53,8% della soglia: più di metà della varianza dello spessore non è correlata alla scala della spaziatura dei campioni. Escludendo un punto alla volta, IDW con esponente 2 ha RMSE 12,8 cm contro 14,5 cm della media, con rapporto 0,885; con esponente 1 il rapporto vale 0,933, con esponente 3 0,914. Un esponente basso avvicina la previsione alla media generale, uno alto al punto più vicino, che con una pepita elevata porta con sé molto errore.",
+      "Escludendo blocchi di 75 m di lato il rapporto sale a 0,959: i punti rimasti più vicini distano decine di metri, e la correlazione che resta a quelle distanze migliora la media soltanto di poco. Il range pratico stimato, 173 m, descrive la distanza alla quale la correlazione si esaurisce, mentre la pepita fissa il limite inferiore dell’errore di qualunque interpolazione."
+    ],
+    "alternatives": [
+      "Il kriging ordinario, per esempio con il pacchetto gstat, usa il modello del semivariogramma per scegliere i pesi e fornisce la varianza di previsione.",
+      "L’indice di Geary e gli indicatori locali di associazione spaziale (LISA) descrivono la dipendenza in modo complementare all’indice di Moran.",
+      "Una validazione a blocchi con lato scelto in base al range del semivariogramma rende i gruppi esclusi approssimativamente indipendenti da quelli usati per la stima."
+    ],
+    "pitfalls": [
+      "Un indice di Moran elevato su dati con una tendenza regionale misura soprattutto la tendenza; la dipendenza locale si studia sui residui.",
+      "Con campioni raggruppati l’esclusione di un sito alla volta lascia nella stima i vicini dello stesso gruppo e rende ottimistica la validazione.",
+      "Oltre metà della distanza massima le classi del semivariogramma si basano su coppie di siti di margine e diventano instabili."
+    ]
   }
 }

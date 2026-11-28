@@ -226,3 +226,27 @@ generatori$M10 <- function(g) {
   y <- if (g$scala == 'log') signif(10^x, g$cifre) else round(x, g$cifre)
   data.frame(anno = g$inizio + (seq_len(n) - 1) %/% 12, mese = (seq_len(n) - 1) %% 12 + 1, valore = y)
 }
+
+# M11 · Campo spaziale gaussiano con covarianza esponenziale (varianza 'soglia_c', range pratico 'range'), pepita,
+# tendenza lineare tx, ty per unità di lunghezza e media. Siti uniformi in un quadrato di lato 'lato', oppure a
+# grappoli: 'n_cluster' centri uniformi con 'per_cluster' siti a distanza normale 'sd_cluster' dal centro.
+# Con scala = 'log' il valore è exp del campo.
+generatori$M11 <- function(g) {
+  if (g$disposizione == 'cluster') {
+    k <- rep(seq_len(g$n_cluster), each = g$per_cluster)
+    cx <- runif(g$n_cluster, 0, g$lato)
+    cy <- runif(g$n_cluster, 0, g$lato)
+    x <- pmin(pmax(cx[k] + rnorm(length(k), 0, g$sd_cluster), 0), g$lato)
+    y <- pmin(pmax(cy[k] + rnorm(length(k), 0, g$sd_cluster), 0), g$lato)
+  } else {
+    x <- runif(g$n, 0, g$lato)
+    y <- runif(g$n, 0, g$lato)
+  }
+  x <- round(x, g$cifre_xy)
+  y <- round(y, g$cifre_xy)
+  D <- as.matrix(dist(cbind(x, y)))
+  L <- t(chol(g$soglia_c * exp(-3 * D / g$range) + diag(1e-9, length(x))))
+  v <- g$media + g$tx * x + g$ty * y + as.vector(L %*% rnorm(length(x))) + rnorm(length(x), 0, sqrt(g$pepita))
+  if (g$scala == 'log') v <- exp(v)
+  data.frame(sito = sprintf('%s%03d', g$prefisso, seq_along(x)), x = x, y = y, valore = signif(v, g$cifre))
+}
