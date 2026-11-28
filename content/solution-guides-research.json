@@ -2506,5 +2506,152 @@
       "Una retta unica attribuisce un tasso di accumulo costante anche dove l’archivio cresce a velocità diverse.",
       "Prolungare il modello oltre l’ancora più profonda presuppone che il tasso dell’ultimo segmento resti invariato."
     ]
+  },
+  "mondo-M14-e": {
+    "introduction": "Un massimo annuale riassume l’evento più intenso di ogni anno. La soluzione adatta ai massimi una Gumbel o una distribuzione generalizzata dei valori estremi, ricava il livello di ritorno per il tempo scelto con un intervallo bootstrap, valuta quanto il modello considera raro il massimo osservato e traduce il tempo di ritorno nella probabilità di almeno un superamento entro un orizzonte di progetto.",
+    "hints": [
+      "Un livello con tempo di ritorno di 100 anni può essere superato due volte nello stesso decennio?",
+      "Che cosa accade ai livelli di ritorno molto lunghi se la distribuzione ha un limite superiore?",
+      "Quanti anni di dati sostengono la stima di un livello superato in media una volta ogni 500 anni?"
+    ],
+    "stages": [
+      {
+        "title": "Selezionare la serie dei massimi",
+        "blocks": [0],
+        "explanation": "Il codice ordina i massimi per anno, conserva gli ultimi p$anni valori e verifica che restino almeno dieci anni privi di dati mancanti.",
+        "observe": "Con i parametri iniziali l’analisi usa 75 massimi annuali."
+      },
+      {
+        "title": "Scrivere verosimiglianza e livelli di ritorno",
+        "blocks": [1],
+        "explanation": "nll calcola la log-verosimiglianza negativa del GEV e passa alla formula della Gumbel quando la forma è nulla; i parametri che lasciano dati fuori dal supporto ricevono una penalità molto grande. stima parte dai valori della Gumbel ricavati da media e deviazione standard e minimizza nll con optim, stimando il logaritmo della scala per mantenerla positiva. livello inverte la funzione di ripartizione per il tempo di ritorno T, e simula genera massimi con il metodo dell’inversione.",
+        "observe": "Con il modello iniziale la posizione vale 4,89 e la scala 0,436."
+      },
+      {
+        "title": "Stimare, confrontare e propagare l’incertezza",
+        "blocks": [2],
+        "explanation": "Il modello scelto, la Gumbel e il GEV vengono stimati sugli stessi dati; la differenza di AIC confronta il GEV, che ha un parametro in più, con la Gumbel, e valori negativi favoriscono il GEV. Il bootstrap parametrico simula 300 serie della stessa lunghezza dal modello stimato, le ristima e conserva i livelli di ritorno, da cui i quantili al 2,5% e al 97,5%. ripartizione calcola la probabilità di non superare il massimo osservato, e il reciproco del suo complemento dà il tempo di ritorno di quel valore secondo il modello.",
+        "observe": "Con i parametri iniziali il livello di ritorno vale 7,6, fra 7,09 e 8,15."
+      },
+      {
+        "title": "Rappresentare livelli, serie e quantili",
+        "blocks": [3],
+        "explanation": "Il primo grafico riporta la curva dei livelli di ritorno sulla scala logaritmica del tempo, con la banda bootstrap e i massimi osservati nella posizione di Weibull, (n + 1)/rango. Il secondo mostra la serie dei massimi con il livello di ritorno scelto. Il terzo confronta i quantili del modello con i valori ordinati: punti lontani dalla bisettrice nella parte alta indicano una coda descritta male.",
+        "observe": "Con la Gumbel la curva dei livelli di ritorno cresce in modo quasi lineare nel logaritmo del tempo, mentre i massimi osservati si appiattiscono attorno a 5,6 e restano sotto la banda per i tempi di ritorno superiori a circa 10 anni; nel grafico dei quantili i valori più alti cadono sotto la bisettrice."
+      }
+    ],
+    "interpretation": [
+      "Con la Gumbel il livello a 500 anni vale 7,6, con intervallo da 7,09 a 8,15, più di un’unità di magnitudo sopra il livello vero di 6,4, che l’intervallo esclude. La Gumbel cresce senza limite con il logaritmo del tempo di ritorno, mentre i massimi osservati si appiattiscono: secondo il modello il massimo del 1962, 6,2, ha un tempo di ritorno di 20,6 anni, molto meno dei 76 della sua posizione empirica in una serie di 75 anni.",
+      "Il GEV stima una forma di −0,3 e un limite superiore della distribuzione a 6,38, e la differenza di AIC, −17, lo preferisce con chiarezza. Il livello a 500 anni scende a 6,16, fra 5,87 e 6,38: la forma stimata è più negativa di quella vera, −0,22, e il limite stimato cade sotto il livello vero, che anche questo intervallo esclude. I campioni del bootstrap provengono da una distribuzione che non supera mai 6,38, e meno del 2% delle repliche raggiunge 6,4. Il massimo del 1962, a 0,18 dal limite stimato, riceve un tempo di ritorno di 1045 anni, contro i 91 del generatore.",
+      "A 50 anni, entro l’intervallo coperto dai dati, il GEV stima 5,93 e la Gumbel 6,59: la distanza fra i due modelli si riduce a meno della metà di quella a 500 anni, e i massimi osservati di 5,8 e 6,2, nelle posizioni di 38 e 76 anni, stanno più vicini al GEV. Il livello vero, 6,1, cade fra i due intervalli, da 5,76 a 6,07 e da 6,25 a 6,96, perché ciascun intervallo descrive l’incertezza entro il proprio modello. In 50 anni la probabilità di superare almeno una volta il livello a 500 anni è del 9,53%, quella di superare il livello a 50 anni del 63,6%."
+    ],
+    "alternatives": [
+      "Il pacchetto extRemes stima GEV e Gumbel con la massima verosimiglianza e calcola intervalli dei livelli di ritorno anche con la verosimiglianza profilo.",
+      "I modelli a soglia, con la distribuzione di Pareto generalizzata, usano tutti i valori sopra una soglia elevata e sfruttano più informazione dei massimi annuali.",
+      "Se i massimi mostrano una tendenza, la posizione o la scala possono dipendere dal tempo, come nei modelli per sequenze non stazionarie descritti da Coles."
+    ],
+    "pitfalls": [
+      "Leggere il tempo di ritorno come l’attesa garantita fra due eventi: un livello a 100 anni ha probabilità dell’1% in ogni anno, anche in quello successivo a un superamento.",
+      "Estrapolare con la Gumbel a tempi di ritorno molto più lunghi della serie: la forma nulla è un’ipotesi forte sulla coda.",
+      "Leggere l’intervallo bootstrap come incertezza completa: esso descrive la variabilità della stima entro il modello scelto e trascura quella sulla scelta del modello."
+    ]
+  },
+  "mondo-M14-f": {
+    "introduction": "Un massimo annuale riassume l’evento più intenso di ogni anno. La soluzione adatta ai massimi una Gumbel o una distribuzione generalizzata dei valori estremi, ricava il livello di ritorno per il tempo scelto con un intervallo bootstrap, valuta quanto il modello considera raro il massimo osservato e traduce il tempo di ritorno nella probabilità di almeno un superamento entro un orizzonte di progetto.",
+    "hints": [
+      "Un livello con tempo di ritorno di 100 anni può essere superato due volte nello stesso decennio?",
+      "Che cosa accade ai livelli di ritorno molto lunghi se la distribuzione ha un limite superiore?",
+      "Quanti anni di dati sostengono la stima di un livello superato in media una volta ogni 500 anni?"
+    ],
+    "stages": [
+      {
+        "title": "Selezionare la serie dei massimi",
+        "blocks": [0],
+        "explanation": "Il codice ordina i massimi per anno, conserva gli ultimi p$anni valori e verifica che restino almeno dieci anni privi di dati mancanti.",
+        "observe": "Con i parametri iniziali l’analisi usa 40 massimi annuali."
+      },
+      {
+        "title": "Scrivere verosimiglianza e livelli di ritorno",
+        "blocks": [1],
+        "explanation": "nll calcola la log-verosimiglianza negativa del GEV e passa alla formula della Gumbel quando la forma è nulla; i parametri che lasciano dati fuori dal supporto ricevono una penalità molto grande. stima parte dai valori della Gumbel ricavati da media e deviazione standard e minimizza nll con optim, stimando il logaritmo della scala per mantenerla positiva. livello inverte la funzione di ripartizione per il tempo di ritorno T, e simula genera massimi con il metodo dell’inversione.",
+        "observe": "Con il modello iniziale la posizione vale 3,25 mGy e la scala 1,88 mGy."
+      },
+      {
+        "title": "Stimare, confrontare e propagare l’incertezza",
+        "blocks": [2],
+        "explanation": "Il modello scelto, la Gumbel e il GEV vengono stimati sugli stessi dati; la differenza di AIC confronta il GEV, che ha un parametro in più, con la Gumbel, e valori negativi favoriscono il GEV. Il bootstrap parametrico simula 300 serie della stessa lunghezza dal modello stimato, le ristima e conserva i livelli di ritorno, da cui i quantili al 2,5% e al 97,5%. ripartizione calcola la probabilità di non superare il massimo osservato, e il reciproco del suo complemento dà il tempo di ritorno di quel valore secondo il modello.",
+        "observe": "Con i parametri iniziali il livello di ritorno vale 11,9 mGy, fra 9,64 e 14,6 mGy."
+      },
+      {
+        "title": "Rappresentare livelli, serie e quantili",
+        "blocks": [3],
+        "explanation": "Il primo grafico riporta la curva dei livelli di ritorno sulla scala logaritmica del tempo, con la banda bootstrap e i massimi osservati nella posizione di Weibull, (n + 1)/rango. Il secondo mostra la serie dei massimi con il livello di ritorno scelto. Il terzo confronta i quantili del modello con i valori ordinati: punti lontani dalla bisettrice nella parte alta indicano una coda descritta male.",
+        "observe": "Con la Gumbel il punto dell’evento del 2000 si stacca nettamente sopra la banda, e nel grafico dei quantili i valori più alti cadono sopra la bisettrice; nella serie annuale soltanto quell’evento supera il livello a 100 anni."
+      }
+    ],
+    "interpretation": [
+      "Con la Gumbel il livello a 100 anni vale 11,9 mGy, fra 9,64 e 14,6 mGy, meno della metà del livello vero di 25,9 mGy. Il modello attribuisce all’evento del 2000 un tempo di ritorno di 608 anni, mentre nel generatore quel valore ha un tempo di ritorno di 27 anni: una coda esponenziale tratta come quasi impossibile un evento che una coda pesante rende ordinario su scala di decenni.",
+      "Il GEV stima una forma di 0,15, positiva come quella del generatore, e porta il livello a 14,8 mGy con un intervallo da 9,28 a 26,1 mGy, che comprende il valore vero; l’evento del 2000 riceve un tempo di ritorno di 114 anni. La differenza di AIC, 0,21, è positiva e vicina a zero: con 40 valori il criterio favorisce di poco la Gumbel e fatica a distinguere una coda pesante da una esponenziale, per cui la scelta del modello va motivata anche con la fisica del fenomeno e con il costo di una sottostima.",
+      "Con gli ultimi 20 anni, privi dell’evento del 2000, il GEV stima una forma di 0,26 e un livello di 15,3 mGy, con un intervallo esteso da 7,03 a 50,1 mGy: la serie breve lascia la coda quasi indeterminata. In una missione di 10 anni la probabilità di superare almeno una volta il livello a 100 anni è del 9,56%, e una schermatura dimensionata su quel livello eredita l’incertezza della coda."
+    ],
+    "alternatives": [
+      "Il pacchetto extRemes stima GEV e Gumbel con la massima verosimiglianza e calcola intervalli dei livelli di ritorno anche con la verosimiglianza profilo.",
+      "I modelli a soglia, con la distribuzione di Pareto generalizzata, usano tutti i valori sopra una soglia elevata e sfruttano più informazione dei massimi annuali.",
+      "Se i massimi mostrano una tendenza, la posizione o la scala possono dipendere dal tempo, come nei modelli per sequenze non stazionarie descritti da Coles."
+    ],
+    "pitfalls": [
+      "Leggere il tempo di ritorno come l’attesa garantita fra due eventi: un livello a 100 anni ha probabilità dell’1% in ogni anno, anche in quello successivo a un superamento.",
+      "Estrapolare con la Gumbel a tempi di ritorno molto più lunghi della serie: la forma nulla è un’ipotesi forte sulla coda.",
+      "Leggere l’intervallo bootstrap come incertezza completa: esso descrive la variabilità della stima entro il modello scelto e trascura quella sulla scelta del modello."
+    ]
+  },
+  "mondo-M14-d": {
+    "introduction": "Un massimo annuale riassume l’evento più intenso di ogni anno. La soluzione adatta ai massimi una Gumbel o una distribuzione generalizzata dei valori estremi, ricava il livello di ritorno per il tempo scelto con un intervallo bootstrap, valuta quanto il modello considera raro il massimo osservato e traduce il tempo di ritorno nella probabilità di almeno un superamento entro un orizzonte di progetto.",
+    "hints": [
+      "Un livello con tempo di ritorno di 100 anni può essere superato due volte nello stesso decennio?",
+      "Che cosa accade ai livelli di ritorno molto lunghi se la distribuzione ha un limite superiore?",
+      "Quanti anni di dati sostengono la stima di un livello superato in media una volta ogni 500 anni?"
+    ],
+    "stages": [
+      {
+        "title": "Selezionare la serie dei massimi",
+        "blocks": [0],
+        "explanation": "Il codice ordina i massimi per anno, conserva gli ultimi p$anni valori e verifica che restino almeno dieci anni privi di dati mancanti.",
+        "observe": "Con i parametri iniziali l’analisi usa 32 massimi annuali."
+      },
+      {
+        "title": "Scrivere verosimiglianza e livelli di ritorno",
+        "blocks": [1],
+        "explanation": "nll calcola la log-verosimiglianza negativa del GEV e passa alla formula della Gumbel quando la forma è nulla; i parametri che lasciano dati fuori dal supporto ricevono una penalità molto grande. stima parte dai valori della Gumbel ricavati da media e deviazione standard e minimizza nll con optim, stimando il logaritmo della scala per mantenerla positiva. livello inverte la funzione di ripartizione per il tempo di ritorno T, e simula genera massimi con il metodo dell’inversione.",
+        "observe": "Con il modello iniziale la posizione vale 1,45 kN/m² e la scala 0,35 kN/m²."
+      },
+      {
+        "title": "Stimare, confrontare e propagare l’incertezza",
+        "blocks": [2],
+        "explanation": "Il modello scelto, la Gumbel e il GEV vengono stimati sugli stessi dati; la differenza di AIC confronta il GEV, che ha un parametro in più, con la Gumbel, e valori negativi favoriscono il GEV. Il bootstrap parametrico simula 300 serie della stessa lunghezza dal modello stimato, le ristima e conserva i livelli di ritorno, da cui i quantili al 2,5% e al 97,5%. ripartizione calcola la probabilità di non superare il massimo osservato, e il reciproco del suo complemento dà il tempo di ritorno di quel valore secondo il modello.",
+        "observe": "Con i parametri iniziali il livello di ritorno vale 2,82 kN/m², fra 2,36 e 3,23 kN/m²."
+      },
+      {
+        "title": "Rappresentare livelli, serie e quantili",
+        "blocks": [3],
+        "explanation": "Il primo grafico riporta la curva dei livelli di ritorno sulla scala logaritmica del tempo, con la banda bootstrap e i massimi osservati nella posizione di Weibull, (n + 1)/rango. Il secondo mostra la serie dei massimi con il livello di ritorno scelto. Il terzo confronta i quantili del modello con i valori ordinati: punti lontani dalla bisettrice nella parte alta indicano una coda descritta male.",
+        "observe": "Con la Gumbel il punto dell’inverno del 2007 si stacca nettamente sopra la banda e sopra il livello a 50 anni, e nel grafico dei quantili gli ultimi due valori cadono sopra la bisettrice."
+      }
+    ],
+    "interpretation": [
+      "Con la Gumbel e 32 inverni il carico a 50 anni vale 2,82 kN/m², fra 2,36 e 3,23 kN/m²: resta sotto il carico misurato nel 2007 e sotto il livello vero di 3,54 kN/m², che l’intervallo esclude. Il modello assegna all’inverno del 2007 un tempo di ritorno di 1000 anni, mentre nel generatore quel carico ha un tempo di ritorno di circa 90 anni: la Gumbel segue gli inverni ordinari e tratta il 2007 come un valore quasi impossibile.",
+      "Con gli ultimi 15 inverni, dal 2010, la Gumbel stima 2,86 kN/m², un valore vicino a quello della serie intera, con un intervallo più largo, da 2,23 a 3,5 kN/m², che esclude anch’esso il valore vero. Il massimo della serie breve, 2,7 kN/m², ha un tempo di ritorno di 32,2 anni: chi disponesse soltanto di queste misure ignorerebbe inverni come quello del 2007.",
+      "Il GEV sull’intera serie stima una forma di 0,11 e un livello di 3,07 kN/m², con un intervallo da 2,33 a 4,69 kN/m² che comprende il valore vero. Sugli ultimi 15 inverni la forma diventa −0,098, la distribuzione stimata acquista un limite superiore a 5,22 kN/m² e il livello scende a 2,67 kN/m², fra 2,01 e 3,96 kN/m². Le differenze di AIC, 0,86 e 1,8, favoriscono di poco la Gumbel in entrambi i casi. In 50 anni la probabilità di almeno un superamento del livello a 50 anni è del 63,6%: il valore caratteristico della norma ha una probabilità maggiore della metà di essere superato durante la vita dell’edificio."
+    ],
+    "alternatives": [
+      "Il pacchetto extRemes stima GEV e Gumbel con la massima verosimiglianza e calcola intervalli dei livelli di ritorno anche con la verosimiglianza profilo.",
+      "I modelli a soglia, con la distribuzione di Pareto generalizzata, usano tutti i valori sopra una soglia elevata e sfruttano più informazione dei massimi annuali.",
+      "Se i massimi mostrano una tendenza, la posizione o la scala possono dipendere dal tempo, come nei modelli per sequenze non stazionarie descritti da Coles."
+    ],
+    "pitfalls": [
+      "Leggere il tempo di ritorno come l’attesa garantita fra due eventi: un livello a 100 anni ha probabilità dell’1% in ogni anno, anche in quello successivo a un superamento.",
+      "Estrapolare con la Gumbel a tempi di ritorno molto più lunghi della serie: la forma nulla è un’ipotesi forte sulla coda.",
+      "Leggere l’intervallo bootstrap come incertezza completa: esso descrive la variabilità della stima entro il modello scelto e trascura quella sulla scelta del modello."
+    ]
   }
 }

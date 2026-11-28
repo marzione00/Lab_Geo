@@ -313,3 +313,11 @@ generatori$M13 <- function(g) {
     data.frame(tipo = 'campione', codice = sprintf('C%03d', seq_along(zc)), profondita = zc, eta_anni = NA,
                sd_anni = NA, proxy = round(proxy, g$cifre)))
 }
+
+# M14 · Massimi annuali da una distribuzione GEV con posizione mu, scala s e forma xi (Gumbel per xi = 0),
+# estratti per inversione della funzione di ripartizione e arrotondati al multiplo 'arrotonda'.
+generatori$M14 <- function(g) {
+  y <- -log(runif(g$anni))
+  x <- if (g$xi == 0) g$mu - g$s * log(y) else g$mu + g$s / g$xi * (y^(-g$xi) - 1)
+  data.frame(anno = g$inizio + seq_len(g$anni) - 1, massimo = round(x / g$arrotonda) * g$arrotonda)
+}

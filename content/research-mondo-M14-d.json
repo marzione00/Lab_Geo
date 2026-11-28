@@ -1,0 +1,90 @@
+{
+  "id": "mondo-M14-d",
+  "worldId": "M14-d",
+  "module": "M14",
+  "synthetic": true,
+  "level": 3,
+  "title": "Il carico di neve di progetto per la base artica di Pyra d",
+  "question": "Quale carico di neve al suolo con tempo di ritorno di 50 anni va adottato per gli edifici della base artica di Pyra d, e quanto cambia la stima con una serie di 15 inverni?",
+  "narrative": [
+    "Accanto alla base di Pyra d un cuscino nivometrico misura l’equivalente in acqua del manto nevoso, da cui si ricava il carico al suolo in kN/m². La serie riporta il carico più alto di ogni inverno dal 1993 al 2024; nel 2007 il carico ha raggiunto 3,87 kN/m², contro 2,70 del secondo valore.",
+    "Nella norma europea EN 1991-1-3 il carico caratteristico della neve al suolo corrisponde a una probabilità di superamento annua di 0,02, cioè al livello di ritorno a 50 anni, come ricordano H. Schellander e colleghi. In 50 anni di vita di un edificio la probabilità che quel livello venga superato almeno una volta è del 63,6%.",
+    "Nel generatore i massimi seguono una distribuzione generalizzata dei valori estremi con forma 0,05, e il livello vero a 50 anni è 3,54 kN/m². L’indagine confronta i due modelli sull’intera serie e sugli ultimi 15 inverni, che iniziano dopo il 2007."
+  ],
+  "prerequisites": [
+    "M05",
+    "M14"
+  ],
+  "preparation": "Funzione di ripartizione e quantili, massima verosimiglianza con optim, bootstrap parametrico, criterio AIC.",
+  "steps": [
+    "Stima con la Gumbel il livello a 50 anni e confrontalo con il carico del 2007.",
+    "Ripeti la stima con gli ultimi 15 inverni.",
+    "Passa al GEV con le due lunghezze della serie e confronta forma e limiti dell’intervallo."
+  ],
+  "limitations": [
+    "Campione sintetico: la serie è stazionaria, mentre il riscaldamento climatico può modificare nel tempo la distribuzione dei carichi; per il carico sul tetto servono anche i coefficienti di forma della copertura.",
+    "Il modello tratta i massimi annuali come indipendenti e identicamente distribuiti: una tendenza o un cambiamento della strumentazione rende il livello di ritorno una quantità variabile nel tempo.",
+    "Il bootstrap parametrico simula dalla distribuzione stimata e ignora l’incertezza sulla scelta del modello; se la forma stimata è lontana da quella vera, l’intervallo può escludere il livello vero.",
+    "Un solo valore per anno scarta gli altri eventi intensi dello stesso anno, che i modelli a soglia usano."
+  ],
+  "sources": [
+    {
+      "label": "Schellander e colleghi 2021 · Verso una mappa riproducibile dei carichi di neve, Advances in Science and Research 18",
+      "url": "https://asr.copernicus.org/articles/18/135/2021/"
+    },
+    {
+      "label": "Coles 2001 · An Introduction to Statistical Modeling of Extreme Values, Springer",
+      "url": "https://doi.org/10.1007/978-1-4471-3675-0"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Modello dei massimi annuali",
+      "value": "gumbel",
+      "options": [
+        {
+          "value": "gumbel",
+          "label": "Gumbel, forma nulla"
+        },
+        {
+          "value": "gev",
+          "label": "Distribuzione generalizzata dei valori estremi (GEV)"
+        }
+      ]
+    },
+    {
+      "key": "tempo",
+      "type": "number",
+      "label": "Tempo di ritorno [anni]",
+      "value": 50,
+      "min": 2,
+      "max": 1000,
+      "step": 1
+    },
+    {
+      "key": "anni",
+      "type": "number",
+      "label": "Anni analizzati, a partire dal più recente",
+      "value": 32,
+      "min": 15,
+      "max": 32,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 300 serie simulate del bootstrap parametrico.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Carico di neve massimo annuale: un massimo per anno. L'analisi usa gli ultimi p$anni anni disponibili.\nd <- observations[order(observations$anno), ]\nd <- tail(d, p$anni)\nx <- d$massimo\nn <- length(x)\nstopifnot(n >= 10, !anyNA(x))\n\n# Log-verosimiglianza negativa della GEV, con forma xi; per xi = 0 coincide con quella della Gumbel.\n# La stima parte dai momenti della Gumbel e cerca il minimo con optim.\nnll <- function(q, x) {\n  mu <- q[1]; s <- exp(q[2]); xi <- q[3]; z <- (x - mu) / s\n  if (abs(xi) > 1) return(1e10)\n  if (abs(xi) < 1e-8) return(length(x) * log(s) + sum(z) + sum(exp(-z)))\n  t <- 1 + xi * z\n  if (any(t <= 0)) return(1e10)\n  length(x) * log(s) + (1 + 1 / xi) * sum(log(t)) + sum(t^(-1 / xi))\n}\nstima <- function(x, modello) {\n  s0 <- sqrt(6) * sd(x) / pi\n  m0 <- mean(x) - 0.5772 * s0\n  if (modello == \"gumbel\") {\n    o <- optim(c(m0, log(s0)), function(q) nll(c(q, 0), x))\n    return(c(o$par[1], exp(o$par[2]), 0, o$value))\n  }\n  o <- optim(c(m0, log(s0), 0.05), nll, x = x, control = list(maxit = 2000))\n  c(o$par[1], exp(o$par[2]), o$par[3], o$value)\n}\nlivello <- function(q, T) {\n  y <- -log(1 - 1 / T)\n  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] - q[2] / q[3] * (1 - y^(-q[3]))\n}\nsimula <- function(q, n) {\n  y <- -log(runif(n))\n  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] + q[2] / q[3] * (y^(-q[3]) - 1)\n}\n\n# Stima del modello scelto e confronto delle due stime con l'AIC; bootstrap parametrico: 300 serie della\n# stessa lunghezza simulate dal modello stimato, ristimate, danno l'intervallo dei livelli di ritorno.\nq <- stima(x, p$modello)\ngum <- stima(x, \"gumbel\")\ngev <- stima(x, \"gev\")\nperiodi <- exp(seq(log(1.1), log(max(1000, p$tempo)), length.out = 40))\nboot <- t(replicate(300, {\n  qb <- stima(simula(q, n), p$modello)\n  sapply(c(p$tempo, periodi), livello, q = qb)\n}))\nci <- quantile(boot[, 1], c(0.025, 0.975), names = FALSE)\nripartizione <- function(v) {\n  z <- (v - q[1]) / q[2]\n  if (abs(q[3]) < 1e-8) return(exp(-exp(-z)))\n  t <- 1 + q[3] * z\n  if (t <= 0) return(if (q[3] < 0) 1 else 0)\n  exp(-t^(-1 / q[3]))\n}\nFmax <- ripartizione(max(x))\nmetrics <- metric(\n  \"Anni analizzati\" = n,\n  \"Posizione [kN/m²]\" = f(q[1]),\n  \"Scala [kN/m²]\" = f(q[2]),\n  \"Forma\" = f(q[3], 2),\n  \"AIC del GEV meno AIC della Gumbel\" = f(2 * (gev[4] + 3) - 2 * (gum[4] + 2), 2),\n  \"Livello di ritorno [kN/m²]\" = f(livello(q, p$tempo)),\n  \"Limite inferiore al 95% [kN/m²]\" = f(ci[1]),\n  \"Limite superiore al 95% [kN/m²]\" = f(ci[2]),\n  \"Massimo osservato [kN/m²]\" = f(max(x)),\n  \"Tempo di ritorno del massimo osservato [anni]\" =\n    if (Fmax < 1) f(1 / (1 - Fmax)) else \"oltre il limite superiore\",\n  \"Limite superiore della distribuzione [kN/m²]\" = if (q[3] < 0) f(q[1] - q[2] / q[3]) else \"assente\",\n  \"Probabilità di almeno un superamento in 50 anni [%]\" =\n    f(100 * (1 - (1 - 1 / p$tempo)^50))\n)\ndata <- data.frame(anno = d$anno, massimo = x, rango = rank(-x, ties.method = \"first\"),\n                   periodo_empirico = round((n + 1) / rank(-x, ties.method = \"first\"), 2))\n\n# Livelli di ritorno stimati con la banda bootstrap e i massimi osservati in posizione di Weibull;\n# serie dei massimi annuali; quantili del modello contro valori osservati.\ncurva <- data.frame(T = periodi, z = sapply(periodi, livello, q = q),\n                    basso = apply(boot[, -1], 2, quantile, 0.025),\n                    alto = apply(boot[, -1], 2, quantile, 0.975))\ng1 <- ggplot(curva, aes(T)) +\n  geom_ribbon(aes(ymin = basso, ymax = alto), fill = col_geo[1], alpha = 0.2) +\n  geom_line(aes(y = z), colour = col_geo[1], linewidth = 1) +\n  geom_point(data = data, aes(periodo_empirico, massimo), colour = col_geo[2], size = 1.8) +\n  geom_vline(xintercept = p$tempo, linetype = \"dashed\", colour = \"grey45\") +\n  scale_x_log10() +\n  labs(title = \"Livelli di ritorno del carico di neve\",\n       subtitle = paste(\"Modello\", p$modello, \"· banda bootstrap al 95% · punti: massimi osservati\"),\n       x = \"Tempo di ritorno [anni]\", y = \"Carico [kN/m²]\")\ng2 <- ggplot(d, aes(anno, massimo)) +\n  geom_segment(aes(xend = anno, yend = min(massimo)), colour = \"grey70\") +\n  geom_point(colour = col_geo[1], size = 1.8) +\n  geom_hline(yintercept = livello(q, p$tempo), colour = col_geo[2], linetype = \"dashed\") +\n  labs(title = \"Massimi annuali\", subtitle = paste(\"Tratteggio: livello di ritorno a\", p$tempo, \"anni\"),\n       x = \"Anno\", y = \"Carico [kN/m²]\")\nqq <- data.frame(teorico = sapply(seq_len(n) / (n + 1), function(pr) livello(q, 1 / (1 - pr))),\n                 osservato = sort(x))\ng3 <- ggplot(qq, aes(teorico, osservato)) + geom_abline(slope = 1, intercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2) +\n  labs(title = \"Quantili del modello e osservati\", subtitle = paste(\"Modello\", p$modello),\n       x = \"Quantile del modello\", y = \"Valore osservato\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}G(z)=\\exp\\!\\left\\{-\\left[1+\\xi\\,\\dfrac{z-\\mu}{\\sigma}\\right]^{-1/\\xi}\\right\\},\\qquad \\xi\\to0:\\ G(z)=\\exp\\!\\left[-e^{-(z-\\mu)/\\sigma}\\right]\\\\ z_T=\\mu-\\dfrac{\\sigma}{\\xi}\\left[1-\\left(-\\ln\\!\\left(1-\\tfrac{1}{T}\\right)\\right)^{-\\xi}\\right],\\qquad P_L=1-\\left(1-\\tfrac{1}{T}\\right)^{L}\\end{gathered}",
+  "formulaExplanation": "G è la funzione di ripartizione del massimo annuale secondo la distribuzione generalizzata dei valori estremi (GEV), con posizione μ, scala σ e forma ξ; quando ξ tende a zero si ottiene la Gumbel. Il livello di ritorno z_T è il valore superato con probabilità 1/T in ciascun anno, cioè in media una volta ogni T anni. P_L è la probabilità che z_T venga superato almeno una volta in L anni indipendenti. Con ξ negativa la distribuzione ha il limite superiore μ − σ/ξ; con ξ positiva la coda decresce come una potenza.",
+  "reading": "Con [[Anni analizzati]] massimi annuali e il modello [[p.modello]] la forma vale [[Forma]] e il livello di ritorno a [[p.tempo]] anni è [[Livello di ritorno [kN/m²]]] kN/m², con intervallo bootstrap al 95% da [[Limite inferiore al 95% [kN/m²]]] a [[Limite superiore al 95% [kN/m²]]] kN/m². Il massimo osservato, [[Massimo osservato [kN/m²]]] kN/m², ha secondo il modello un tempo di ritorno, in anni, pari a [[Tempo di ritorno del massimo osservato [anni]]]. La differenza di AIC fra GEV e Gumbel vale [[AIC del GEV meno AIC della Gumbel]], e la probabilità di almeno un superamento del livello in 50 anni è [[Probabilità di almeno un superamento in 50 anni [%]]]%."
+}
