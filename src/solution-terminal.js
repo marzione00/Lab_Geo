@@ -57,11 +57,15 @@
         return worldReading(a, p, v);
     }
   }
-  // World investigations carry their own reading: [[p.key]] is a parameter, [[name]] a computed quantity.
+  // World investigations carry their own reading: [[p.key]] is a parameter value, [[o.key]] the label of the
+  // selected option with a lowercase initial, [[name]] a computed quantity.
   function worldReading(a, p, v) {
-    return (a?.reading || '').replace(/\[\[(.+?)\]\](?!\])/g, (_, k) =>
-      k.startsWith('p.') ? String(p[k.slice(2)] ?? 'non disponibile') : String(v(k)).trim(),
-    );
+    const option = k => a.controls?.find(c => c.key === k)?.options?.find(o => o.value === p[k])?.label;
+    return (a?.reading || '').replace(/\[\[(.+?)\]\](?!\])/g, (_, k) => {
+      if (!/^[po]\./.test(k)) return String(v(k)).trim();
+      const text = String((k[0] === 'o' && option(k.slice(2))) || (p[k.slice(2)] ?? 'non disponibile'));
+      return k[0] === 'o' ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+    });
   }
   function save(text, name) {
     const u = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),

@@ -74,6 +74,13 @@ test('Each complementary world has its own synthetic investigation, except the f
         .update(fs.readFileSync('assets/research/' + p.id + '/data.csv'))
         .digest('hex'),
     );
+    // Every placeholder of the reading names a control ([[p.key]], [[o.key]] for a select) or a computed metric.
+    const values = JSON.parse(fs.readFileSync('scripts/worlds/valori.json'))[p.worldId].v0,
+      controls = Object.fromEntries(p.controls.map(c => [c.key, c]));
+    for (const [, k] of p.reading.matchAll(/\[\[(.+?)\]\](?!\])/g))
+      if (/^[po]\./.test(k))
+        assert(controls[k.slice(2)] && (k[0] === 'p' || controls[k.slice(2)].options), p.id + ' ' + k);
+      else assert(k in values, p.id + ' ' + k);
     const g = guides[p.id];
     assert(g && g.interpretation.length >= 1 && g.stages.length >= 3, p.id);
     assert(!JSON.stringify(g).includes('[['), p.id);
