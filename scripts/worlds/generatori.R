@@ -69,3 +69,34 @@ generatori$M01 <- function(g) {
     replica = c(std$replica, cmp$replica),
     lettura = round(c(lettura(std$v), lettura(cmp$v)), g$cifre))
 }
+
+# M02 · Registro grezzo di più stazioni: valori giornalieri (o a passo 'passo' giorni) con livello medio,
+# stagionalità e rumore autocorrelato; una finestra di date in cui una stazione registra in un'altra unità
+# (funzione inversa della conversione), codici di dato mancante e righe trasmesse due volte.
+generatori$M02 <- function(g) {
+  date <- seq(as.Date(g$inizio), by = g$passo, length.out = g$n)
+  righe <- list()
+  for (i in seq_along(g$stazioni)) {
+    t <- seq_along(date)
+    stag <- g$ampiezza[[i]] * sin(2 * pi * (as.numeric(date - date[1]) / 365.25 + g$fase))
+    rumore <- as.numeric(stats::filter(rnorm(g$n, 0, g$rumore[[i]]), g$rho, method = 'recursive'))
+    v <- g$livello[[i]] + stag + rumore
+    if (identical(g$tipo, 'pioggia')) {
+      piove <- runif(g$n) < g$prob[[i]]
+      v <- ifelse(piove, rgamma(g$n, shape = 0.8, scale = g$livello[[i]] / 0.8), 0)
+    }
+    v <- pmax(v, g$minimo)
+    u <- rep(g$unita, g$n)
+    if (i == g$stazione_altra) {
+      k <- t >= g$da & t <= g$a
+      v[k] <- eval(parse(text = g$inversa))(v[k])
+      u[k] <- g$unita_altra
+    }
+    righe[[i]] <- data.frame(stazione = g$stazioni[[i]], data = as.character(date), valore = round(v, g$cifre), unita = u)
+  }
+  d <- do.call(rbind, righe)
+  d$valore[runif(nrow(d)) < g$mancanti] <- g$sentinella
+  doppie <- d[sample(nrow(d), round(g$doppie * nrow(d))), ]
+  d <- rbind(d, doppie)
+  d[order(d$stazione, d$data), ]
+}

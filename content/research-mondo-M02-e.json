@@ -1,0 +1,110 @@
+{
+  "id": "mondo-M02-e",
+  "worldId": "M02-e",
+  "module": "M02",
+  "synthetic": true,
+  "level": 1,
+  "title": "Le piogge giornaliere dei pluviometri di Keplero e",
+  "question": "Quale pluviometro registra la pioggia media giornaliera più alta, e come cambia la risposta se codici mancanti e unità diverse restano nel registro?",
+  "narrative": [
+    "I pluviometri misurano l’altezza della pioggia caduta in millimetri, cioè in litri per metro quadrato. La Guida agli strumenti dell’Organizzazione meteorologica mondiale descrive gli strumenti e le procedure che rendono confrontabili le misure di stazioni diverse.",
+    "Il registro di Keplero e riporta un anno di piogge giornaliere di cinque pluviometri, da P1 a P5. Fra il centoventesimo e il duecentoquarantesimo giorno il pluviometro P4 ha trasmesso i valori in centimetri; i giorni senza dato sono codificati con −999 e alcune righe compaiono due volte.",
+    "L’indagine scrive una funzione di pulizia e una di sintesi e confronta le medie ottenute con e senza ciascun passaggio."
+  ],
+  "prerequisites": [
+    "M01",
+    "M02"
+  ],
+  "preparation": "Data frame, funzioni con argomenti, liste, split e applicazione di una funzione a più gruppi.",
+  "steps": [
+    "Leggi i conteggi delle anomalie del registro.",
+    "Confronta la media di P4 con le unità convertite e con le unità ignorate.",
+    "Includi il codice −999 e osserva il segno delle medie."
+  ],
+  "limitations": [
+    "Registro sintetico: le piogge giornaliere sono estratte da una distribuzione gamma, senza stagioni e senza correlazione fra stazioni vicine.",
+    "Le medie di stazione presuppongono misure confrontabili nel tempo: un cambio di strumento richiede anche un controllo della sua taratura."
+  ],
+  "sources": [
+    {
+      "label": "WMO · Guide to Instruments and Methods of Observation (WMO-No. 8)",
+      "url": "https://community.wmo.int/node/37733"
+    },
+    {
+      "label": "WMO · Misura delle precipitazioni, capitolo 6 della guida",
+      "url": "https://old.wmo.int/extranet/pages/prog/www/IMOP/publications/CIMO-Guide/Prelim_2018_ed/8_I_6_en_MR_clean.pdf"
+    },
+    {
+      "label": "Wickham 2014 · Tidy data, Journal of Statistical Software 59",
+      "url": "https://doi.org/10.18637/jss.v059.i10"
+    },
+    {
+      "label": "R · documentazione di duplicated",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/base/html/duplicated.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "sentinella",
+      "type": "select",
+      "label": "Codice -999 di dato mancante",
+      "value": "escluso",
+      "options": [
+        {
+          "value": "escluso",
+          "label": "Trattato come dato mancante"
+        },
+        {
+          "value": "incluso",
+          "label": "Lasciato come valore numerico"
+        }
+      ]
+    },
+    {
+      "key": "unita",
+      "type": "select",
+      "label": "Unità di misura",
+      "value": "convertite",
+      "options": [
+        {
+          "value": "convertite",
+          "label": "Convertite in mm"
+        },
+        {
+          "value": "ignorate",
+          "label": "Lasciate come registrate"
+        }
+      ]
+    },
+    {
+      "key": "duplicate",
+      "type": "select",
+      "label": "Righe trasmesse due volte",
+      "value": "rimosse",
+      "options": [
+        {
+          "value": "rimosse",
+          "label": "Rimosse"
+        },
+        {
+          "value": "conservate",
+          "label": "Conservate"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Registro grezzo: una riga per stazione e data, con l'unità dichiarata da ciascuna registrazione.\ngrezzo <- observations\ngrezzo$data <- as.Date(grezzo$data)\ncodice_mancante <- -999\nstopifnot(all(c(\"stazione\", \"data\", \"valore\", \"unita\") %in% names(grezzo)))\nripetute <- sum(duplicated(grezzo[, c(\"stazione\", \"data\")]))\nmancanti <- sum(grezzo$valore == codice_mancante)\naltre_unita <- sum(grezzo$unita != \"mm\")\n\n# Funzioni di pulizia e di sintesi: ciascuna scelta del controllo attiva o disattiva un passaggio.\nconversioni <- list(mm = function(v) v, cm = function(v) v * 10)\npulisci <- function(d, sentinella, unita, duplicati) {\n  if (sentinella == \"escluso\") d$valore[d$valore == codice_mancante] <- NA\n  if (unita == \"convertite\") d$valore <- mapply(function(v, u) conversioni[[u]](v), d$valore, d$unita)\n  if (duplicati == \"rimosse\") d <- d[!duplicated(d[, c(\"stazione\", \"data\")]), ]\n  d\n}\nriassumi <- function(d) {\n  s <- split(d$valore, d$stazione)\n  data.frame(stazione = names(s), misure = sapply(s, function(v) sum(!is.na(v))),\n             media = sapply(s, mean, na.rm = TRUE), mediana = sapply(s, median, na.rm = TRUE),\n             massimo = sapply(s, max, na.rm = TRUE), row.names = NULL)\n}\n\n# Registro con le scelte correnti e registro con tutti i passaggi di pulizia, per confrontare le medie.\npulito <- pulisci(grezzo, p$sentinella, p$unita, p$duplicate)\nsintesi <- riassumi(pulito)\ncompleto <- riassumi(pulisci(grezzo, \"escluso\", \"convertite\", \"rimosse\"))\nscarto <- max(abs(sintesi$media - completo$media))\nalta <- which.max(sintesi$media)\nmetrics <- metric(\n  \"Righe nel registro\" = nrow(grezzo),\n  \"Righe ripetute\" = ripetute,\n  \"Codici di dato mancante\" = mancanti,\n  \"Registrazioni in altre unità\" = altre_unita,\n  \"Righe analizzate\" = nrow(pulito),\n  \"Media complessiva [mm]\" = f(mean(pulito$valore, na.rm = TRUE), 4),\n  \"Stazione con la media più alta\" = sintesi$stazione[alta],\n  \"Media più alta [mm]\" = f(sintesi$media[alta], 4),\n  \"Scarto massimo dalle medie con pulizia completa [mm]\" = f(scarto, 3)\n)\ndata <- sintesi\ndata[, 3:5] <- round(data[, 3:5], 3)\n\n# Serie delle stazioni dopo le scelte correnti e confronto delle medie con la pulizia completa.\ng1 <- ggplot(pulito[!is.na(pulito$valore), ], aes(x = data, y = valore)) +\n  geom_line(colour = col_geo[1], linewidth = 0.5) + facet_wrap(~stazione, scales = \"free_y\") +\n  scale_x_date(breaks = scales::breaks_pretty(3), labels = scales::label_date_short()) +\n  theme(axis.text = element_text(size = 10)) +\n  labs(title = \"Pioggia giornaliera dei pluviometri\", subtitle = paste(\"Codice mancante:\", p$sentinella, \"· unità:\", p$unita, \"· righe ripetute:\", p$duplicate),\n       x = NULL, y = \"Pioggia [mm]\")\nconfronto <- rbind(data.frame(stazione = sintesi$stazione, media = sintesi$media, versione = \"Scelte correnti\"),\n                   data.frame(stazione = completo$stazione, media = completo$media, versione = \"Pulizia completa\"))\ng2 <- ggplot(confronto, aes(x = stazione, y = media, fill = versione)) +\n  geom_col(position = position_dodge(width = 0.75), width = 0.7) +\n  scale_fill_manual(values = c(\"Scelte correnti\" = col_geo[2], \"Pulizia completa\" = col_geo[1])) +\n  labs(title = \"Media per stazione\", subtitle = \"Scelte correnti e registro con tutti i passaggi di pulizia\",\n       x = NULL, y = \"Media [mm]\")\nplots <- list(g1, g2)\n",
+  "formula": "\\bar x_s=\\frac{1}{n_s}\\sum_{i\\in s,\\ x_i\\ \\mathrm{valido}} c_{u_i}(x_i)",
+  "formulaExplanation": "La media della stazione s usa le sole misure valide, ciascuna riportata nell’unità comune dalla funzione c associata all’unità dichiarata u_i; n_s conta le misure valide dopo la rimozione delle righe ripetute.",
+  "reading": "Con il codice di dato mancante [[p.sentinella]], le unità [[p.unita]] e le righe ripetute [[p.duplicate]], l’analisi usa [[Righe analizzate]] delle [[Righe nel registro]] righe del registro. La media complessiva vale [[Media complessiva [mm]]] mm e la media più alta, [[Media più alta [mm]]] mm, appartiene a [[Stazione con la media più alta]]. Rispetto alla pulizia completa le medie di stazione si spostano al massimo di [[Scarto massimo dalle medie con pulizia completa [mm]]] mm."
+}
