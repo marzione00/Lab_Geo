@@ -1,0 +1,124 @@
+{
+  "id": "mondo-M10-d",
+  "worldId": "M10-d",
+  "module": "M10",
+  "synthetic": true,
+  "level": 1,
+  "title": "Prevedere la portata del fiume principale di Cobalto d",
+  "question": "Quale metodo prevede meglio la portata mensile del fiume nei due anni successivi, e quale scala rende l’intervallo di previsione fisicamente coerente?",
+  "narrative": [
+    "Il fiume principale di Cobalto d nasce da montagne innevate: la portata è bassa in inverno, cresce con la fusione della neve in primavera e culmina all’inizio dell’estate. Chi gestisce un serbatoio deve prevedere i volumi dei mesi successivi, e ogni metodo va confrontato con riferimenti semplici: F. Pappenberger e colleghi indicano fra i riferimenti tipici la climatologia e la previsione ingenua.",
+    "La serie sintetica riporta la portata media mensile dal 1995 al 2024. Nel generatore il logaritmo decimale della portata segue un ciclo annuale con massimo a giugno e anomalie mensili AR(1) con coefficiente 0,6: un mese più umido della norma tende a essere seguito da un altro mese sopra la media.",
+    "S. Harrigan e colleghi trovarono nel Regno Unito che le previsioni basate sullo stato iniziale dei bacini superano la climatologia nella maggior parte dei bacini fino a un anno, con un vantaggio fortemente dipendente dall’orizzonte e dal mese di partenza. L’indagine confronta sei metodi sugli ultimi mesi della serie, tenuti da parte."
+  ],
+  "prerequisites": [
+    "M09",
+    "M10"
+  ],
+  "preparation": "Serie temporali mensili, differenze e stagionalità, modelli AR e ARIMA, errore medio assoluto.",
+  "steps": [
+    "Confronta il MAE della climatologia con quello dei due riferimenti ingenui.",
+    "Verifica se il modello ARIMA sui logaritmi migliora la climatologia, in particolare nei primi mesi.",
+    "Confronta la banda al 95% della climatologia nella scala originale e nei logaritmi."
+  ],
+  "limitations": [
+    "Serie sintetica: la portata dipende soltanto dal mese e dalle anomalie precedenti; nei fiumi reali la neve accumulata in inverno fornisce un’informazione aggiuntiva sulla piena successiva.",
+    "Una sola origine di previsione fornisce un solo campione di errori: per confrontare i metodi con più sicurezza la verifica va ripetuta da più origini, con una finestra crescente.",
+    "Le bande dei metodi semplici presuppongono errori normali con varianza stimata sui dati di stima; con i logaritmi la previsione riportata è la mediana, e la media risulta più alta."
+  ],
+  "sources": [
+    {
+      "label": "Pappenberger e colleghi 2015 · Riferimenti per le previsioni idrologiche",
+      "url": "https://doi.org/10.1016/j.jhydrol.2015.01.024"
+    },
+    {
+      "label": "Harrigan e colleghi 2018 · Capacità previsionale delle portate nel Regno Unito",
+      "url": "https://doi.org/10.5194/hess-22-2023-2018"
+    },
+    {
+      "label": "Hyndman e Athanasopoulos · Forecasting: principles and practice, 3ª edizione",
+      "url": "https://otexts.com/fpp3/"
+    },
+    {
+      "label": "R · documentazione di arima",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.html"
+    },
+    {
+      "label": "R · documentazione di HoltWinters",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/HoltWinters.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "metodo",
+      "type": "select",
+      "label": "Metodo di previsione",
+      "value": "climatologia",
+      "options": [
+        {
+          "value": "climatologia",
+          "label": "Climatologia: media dello stesso mese negli anni di stima"
+        },
+        {
+          "value": "ultimo",
+          "label": "Ultimo valore osservato"
+        },
+        {
+          "value": "stagionale",
+          "label": "Stesso mese dell’ultimo anno"
+        },
+        {
+          "value": "deriva",
+          "label": "Deriva: ultimo valore più la variazione media"
+        },
+        {
+          "value": "holtwinters",
+          "label": "Holt-Winters con stagione additiva"
+        },
+        {
+          "value": "arima",
+          "label": "ARIMA(1,0,0)(0,1,1) con periodo 12"
+        }
+      ]
+    },
+    {
+      "key": "trasformazione",
+      "type": "select",
+      "label": "Scala della stima",
+      "value": "nessuna",
+      "options": [
+        {
+          "value": "nessuna",
+          "label": "Valori originali"
+        },
+        {
+          "value": "log",
+          "label": "Logaritmi, con ritorno alla scala originale"
+        }
+      ]
+    },
+    {
+      "key": "orizzonte",
+      "type": "number",
+      "label": "Mesi tenuti da parte per la verifica",
+      "value": 24,
+      "min": 12,
+      "max": 36,
+      "step": 12
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Portata media mensile del fiume: valori mensili. Le ultime p$orizzonte osservazioni restano da parte come verifica e\n# nessun metodo le vede durante la stima.\ny <- observations$valore\nstopifnot(!anyNA(y), p$trasformazione == \"nessuna\" || all(y > 0))\nh <- p$orizzonte\nn <- length(y) - h\ntr <- ts(y[1:n], start = c(observations$anno[1], observations$mese[1]), frequency = 12)\nverifica <- y[(n + 1):(n + h)]\nz <- if (p$trasformazione == \"log\") log(tr) else tr\ntorna <- if (p$trasformazione == \"log\") exp else identity\n\n# Ogni metodo restituisce la previsione centrale e la sua deviazione standard per i passi 1, ..., h,\n# nella scala della stima. I quattro riferimenti usano le formule della varianza degli errori dei\n# metodi semplici; Holt-Winters e ARIMA ricavano le bande dal modello stimato.\npassi <- seq_len(h)\nmese <- cycle(z)\nprevedi <- function(metodo) {\n  T <- length(z)\n  switch(metodo,\n    climatologia = { media <- tapply(z, mese, mean); r <- z - media[mese]\n      list(f = media[(n + passi - 1) %% 12 + 1], s = rep(sd(r) * sqrt(1 + 12 / T), h)) },\n    ultimo = list(f = rep(z[T], h), s = sd(diff(z)) * sqrt(passi)),\n    stagionale = list(f = z[T - 12 + (passi - 1) %% 12 + 1],\n                      s = sd(diff(z, lag = 12)) * sqrt((passi - 1) %/% 12 + 1)),\n    deriva = { b <- (z[T] - z[1]) / (T - 1)\n      list(f = z[T] + b * passi, s = sd(diff(z) - b) * sqrt(passi * (1 + passi / (T - 1)))) },\n    holtwinters = { pr <- predict(HoltWinters(z), h, prediction.interval = TRUE, level = 0.95)\n      list(f = as.numeric(pr[, \"fit\"]), s = as.numeric(pr[, \"upr\"] - pr[, \"fit\"]) / qnorm(0.975)) },\n    arima = { tendenza <- FALSE\n      fit <- arima(z, order = c(1, 0, 0), seasonal = list(order = c(0, 1, 1), period = 12),\n                   xreg = if (tendenza) seq_len(T))\n      pr <- predict(fit, h, newxreg = if (tendenza) T + passi)\n      list(f = as.numeric(pr$pred), s = as.numeric(pr$se)) })\n}\n\n# Errori sull'insieme di verifica, nella scala originale: il metodo scelto in dettaglio, tutti i metodi\n# per il confronto. Con i logaritmi la previsione riportata è la mediana, exp della previsione centrale.\nmetodi <- c(\"climatologia\", \"ultimo\", \"stagionale\", \"deriva\", \"holtwinters\", \"arima\")\ntutti <- lapply(setNames(metodi, metodi), prevedi)\nmae <- sapply(tutti, function(m) mean(abs(torna(m$f) - verifica)))\nscelto <- tutti[[p$metodo]]\nprev <- torna(scelto$f)\nbasso <- torna(scelto$f - qnorm(0.975) * scelto$s)\nalto <- torna(scelto$f + qnorm(0.975) * scelto$s)\nerrore <- prev - verifica\nmetrics <- metric(\n  \"Mesi di stima\" = n,\n  \"MAE [m³/s]\" = f(mae[[p$metodo]]),\n  \"RMSE [m³/s]\" = f(sqrt(mean(errore^2))),\n  \"MAE dei primi 3 mesi [m³/s]\" = f(mean(abs(errore[1:3]))),\n  \"Rapporto con il MAE della climatologia\" = f(mae[[p$metodo]] / mae[[\"climatologia\"]]),\n  \"Copertura dell’intervallo al 95% [%]\" = f(100 * mean(verifica >= basso & verifica <= alto)),\n  \"Previsione centrale più bassa [m³/s]\" = f(min(prev)),\n  \"Limite inferiore più basso [m³/s]\" = f(min(basso)),\n  \"Metodo con il MAE minimo\" = names(which.min(mae))\n)\ndata <- data.frame(anno = observations$anno[(n + 1):(n + h)], mese = observations$mese[(n + 1):(n + h)],\n                   osservato = verifica, previsto = signif(prev, 4), basso = signif(basso, 4),\n                   alto = signif(alto, 4))\n\n# Ultimi anni della serie con la previsione e l'intervallo al 95%; MAE di tutti i metodi; errore\n# assoluto per passo di previsione del metodo scelto e del riferimento.\ntempo <- observations$anno + (observations$mese - 0.5) / 12\nvista <- max(1, n - 72):(n + h)\nstoria <- data.frame(t = tempo[vista], y = y[vista])\nfut <- data.frame(t = tempo[(n + 1):(n + h)], prev = prev, basso = basso, alto = alto)\ng1 <- ggplot() +\n  geom_ribbon(data = fut, aes(t, ymin = basso, ymax = alto), fill = col_geo[2], alpha = 0.18) +\n  geom_line(data = storia, aes(t, y), colour = \"grey35\", linewidth = 0.6) +\n  geom_line(data = fut, aes(t, prev), colour = col_geo[2], linewidth = 1) +\n  geom_vline(xintercept = tempo[n] + 1 / 24, linetype = \"dashed\", colour = \"grey45\") +\n  labs(title = \"Portata del fiume e previsione\",\n       subtitle = paste(\"Metodo:\", p$metodo, \"· banda al 95% · trasformazione:\", p$trasformazione),\n       x = \"Anno\", y = \"Portata [m³/s]\")\nconfronto <- data.frame(metodo = factor(metodi, levels = metodi[order(mae)]), mae = mae,\n                        scelto = ifelse(metodi == p$metodo, \"Metodo scelto\", \"Altri metodi\"))\ng2 <- ggplot(confronto, aes(mae, metodo, fill = scelto)) + geom_col(width = 0.65) +\n  scale_fill_manual(values = c(\"Metodo scelto\" = col_geo[2], \"Altri metodi\" = col_geo[1])) +\n  labs(title = \"Errore medio assoluto dei sei metodi\", subtitle = paste(\"Verifica sugli ultimi\", h, \"mesi\"),\n       x = \"MAE [m³/s]\", y = NULL)\nconfrontati <- unique(c(p$metodo, \"climatologia\"))\npasso <- do.call(rbind, lapply(confrontati, function(m)\n  data.frame(passo = passi, errore = abs(torna(tutti[[m]]$f) - verifica), metodo = m)))\ng3 <- ggplot(passo, aes(passo, errore, colour = metodo)) + geom_line(linewidth = 0.9) + geom_point(size = 1.8) +\n  scale_colour_manual(values = setNames(col_geo[c(2, 1)][seq_along(confrontati)], confrontati)) +\n  labs(title = \"Errore assoluto per passo di previsione\", subtitle = \"Metodo scelto e riferimento\",\n       x = \"Passo [mesi]\", y = \"Errore assoluto [m³/s]\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\mathrm{MAE}=\\dfrac1h\\sum_{k=1}^{h}\\left|y_{n+k}-\\hat y_{n+k\\mid n}\\right|\\\\ \\hat y^{\\,\\mathrm{deriva}}_{n+k\\mid n}=y_n+k\\,\\dfrac{y_n-y_1}{n-1},\\qquad \\hat y_{n+k\\mid n}\\pm1{,}96\\,\\hat\\sigma_k\\end{gathered}",
+  "formulaExplanation": "Ogni metodo produce, all’origine n, le previsioni ŷ per i passi da 1 a h; l’errore medio assoluto le confronta con i valori osservati che il calcolo non ha usato. La deriva prolunga la variazione media fra il primo e l’ultimo valore. La banda al 95% usa la deviazione standard σ̂_k dell’errore al passo k, che per i metodi semplici cresce con l’orizzonte secondo formule note e per Holt-Winters e ARIMA deriva dal modello stimato.",
+  "reading": "Con il metodo [[p.metodo]] e la trasformazione [[p.trasformazione]], stimato su [[Mesi di stima]] mesi e verificato sui [[p.orizzonte]] successivi, l’errore medio assoluto vale [[MAE [m³/s]]] m³/s, pari a [[Rapporto con il MAE della climatologia]] volte quello della climatologia; nei primi tre mesi vale [[MAE dei primi 3 mesi [m³/s]]] m³/s. L’intervallo al 95% contiene il [[Copertura dell’intervallo al 95% [%]]]% dei valori osservati e il suo limite inferiore scende fino a [[Limite inferiore più basso [m³/s]]] m³/s. Fra i sei metodi il MAE minimo spetta a [[Metodo con il MAE minimo]]."
+}

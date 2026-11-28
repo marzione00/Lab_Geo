@@ -1,0 +1,124 @@
+{
+  "id": "mondo-M10-f",
+  "worldId": "M10-f",
+  "module": "M10",
+  "synthetic": true,
+  "level": 2,
+  "title": "Prevedere la temperatura superficiale dell’oceano di Cobalto f",
+  "question": "Fino a quanti mesi la memoria delle anomalie di temperatura superficiale migliora la previsione climatologica?",
+  "narrative": [
+    "Una boa ancorata nell’oceano globale di Cobalto f misura la temperatura superficiale del mare. Oltre al ciclo stagionale, la serie contiene anomalie che durano mesi: C. Frankignoul e K. Hasselmann spiegarono nel 1977 le anomalie di temperatura superficiale come risposta dello strato superficiale oceanico a una forzante atmosferica rapida, simile a un rumore bianco, che produce uno spettro rosso.",
+    "La serie sintetica riporta la temperatura media mensile dal 1990 al 2024. Nel generatore la temperatura cresce di 0,02 °C all’anno, il ciclo stagionale ha ampiezza di 3 °C con massimo in agosto e le anomalie seguono un processo AR(1) con coefficiente 0,92 da un mese al successivo.",
+    "C. Deser e colleghi mostrarono che alle medie latitudini le anomalie invernali possono persistere oltre un anno, quando lo strato mescolato profondo le conserva sotto la superficie estiva, mentre quelle estive si smorzano in un paio di mesi; nel generatore la memoria è uguale in tutte le stagioni. L’indagine verifica fino a quale orizzonte la memoria delle anomalie migliora la climatologia."
+  ],
+  "prerequisites": [
+    "M09",
+    "M10"
+  ],
+  "preparation": "Serie temporali mensili, differenze e stagionalità, modelli AR e ARIMA, errore medio assoluto.",
+  "steps": [
+    "Confronta il MAE della climatologia e del modello ARIMA su 24 mesi e sui primi tre mesi.",
+    "Osserva nel terzo grafico come cresce con il passo l’errore del modello ARIMA.",
+    "Ripeti il confronto con 12 mesi di verifica e discuti la dipendenza dall’origine."
+  ],
+  "limitations": [
+    "Serie sintetica: nessuna oscillazione con periodo di alcuni anni e nessuna variazione stagionale della memoria, presenti nelle temperature oceaniche reali.",
+    "Una sola origine di previsione fornisce un solo campione di errori: per confrontare i metodi con più sicurezza la verifica va ripetuta da più origini, con una finestra crescente.",
+    "Le bande dei metodi semplici presuppongono errori normali con varianza stimata sui dati di stima; con i logaritmi la previsione riportata è la mediana, e la media risulta più alta."
+  ],
+  "sources": [
+    {
+      "label": "Frankignoul e Hasselmann 1977 · Stochastic climate models, Part II",
+      "url": "https://doi.org/10.3402/tellusa.v29i4.11362"
+    },
+    {
+      "label": "Deser, Alexander e Timlin 2003 · Persistenza delle anomalie di temperatura superficiale",
+      "url": "https://staff.cgd.ucar.edu/cdeser/docs/deser.sstpersistence.jclim03.pdf"
+    },
+    {
+      "label": "Hyndman e Athanasopoulos · Forecasting: principles and practice, 3ª edizione",
+      "url": "https://otexts.com/fpp3/"
+    },
+    {
+      "label": "R · documentazione di arima",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.html"
+    },
+    {
+      "label": "R · documentazione di HoltWinters",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/HoltWinters.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "metodo",
+      "type": "select",
+      "label": "Metodo di previsione",
+      "value": "climatologia",
+      "options": [
+        {
+          "value": "climatologia",
+          "label": "Climatologia: media dello stesso mese negli anni di stima"
+        },
+        {
+          "value": "ultimo",
+          "label": "Ultimo valore osservato"
+        },
+        {
+          "value": "stagionale",
+          "label": "Stesso mese dell’ultimo anno"
+        },
+        {
+          "value": "deriva",
+          "label": "Deriva: ultimo valore più la variazione media"
+        },
+        {
+          "value": "holtwinters",
+          "label": "Holt-Winters con stagione additiva"
+        },
+        {
+          "value": "arima",
+          "label": "ARIMA(1,0,0)(0,1,1) con periodo 12"
+        }
+      ]
+    },
+    {
+      "key": "trasformazione",
+      "type": "select",
+      "label": "Scala della stima",
+      "value": "nessuna",
+      "options": [
+        {
+          "value": "nessuna",
+          "label": "Valori originali"
+        },
+        {
+          "value": "log",
+          "label": "Logaritmi, con ritorno alla scala originale"
+        }
+      ]
+    },
+    {
+      "key": "orizzonte",
+      "type": "number",
+      "label": "Mesi tenuti da parte per la verifica",
+      "value": 24,
+      "min": 12,
+      "max": 36,
+      "step": 12
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Temperatura superficiale del mare alla boa: valori mensili. Le ultime p$orizzonte osservazioni restano da parte come verifica e\n# nessun metodo le vede durante la stima.\ny <- observations$valore\nstopifnot(!anyNA(y), p$trasformazione == \"nessuna\" || all(y > 0))\nh <- p$orizzonte\nn <- length(y) - h\ntr <- ts(y[1:n], start = c(observations$anno[1], observations$mese[1]), frequency = 12)\nverifica <- y[(n + 1):(n + h)]\nz <- if (p$trasformazione == \"log\") log(tr) else tr\ntorna <- if (p$trasformazione == \"log\") exp else identity\n\n# Ogni metodo restituisce la previsione centrale e la sua deviazione standard per i passi 1, ..., h,\n# nella scala della stima. I quattro riferimenti usano le formule della varianza degli errori dei\n# metodi semplici; Holt-Winters e ARIMA ricavano le bande dal modello stimato.\npassi <- seq_len(h)\nmese <- cycle(z)\nprevedi <- function(metodo) {\n  T <- length(z)\n  switch(metodo,\n    climatologia = { media <- tapply(z, mese, mean); r <- z - media[mese]\n      list(f = media[(n + passi - 1) %% 12 + 1], s = rep(sd(r) * sqrt(1 + 12 / T), h)) },\n    ultimo = list(f = rep(z[T], h), s = sd(diff(z)) * sqrt(passi)),\n    stagionale = list(f = z[T - 12 + (passi - 1) %% 12 + 1],\n                      s = sd(diff(z, lag = 12)) * sqrt((passi - 1) %/% 12 + 1)),\n    deriva = { b <- (z[T] - z[1]) / (T - 1)\n      list(f = z[T] + b * passi, s = sd(diff(z) - b) * sqrt(passi * (1 + passi / (T - 1)))) },\n    holtwinters = { pr <- predict(HoltWinters(z), h, prediction.interval = TRUE, level = 0.95)\n      list(f = as.numeric(pr[, \"fit\"]), s = as.numeric(pr[, \"upr\"] - pr[, \"fit\"]) / qnorm(0.975)) },\n    arima = { tendenza <- FALSE\n      fit <- arima(z, order = c(1, 0, 0), seasonal = list(order = c(0, 1, 1), period = 12),\n                   xreg = if (tendenza) seq_len(T))\n      pr <- predict(fit, h, newxreg = if (tendenza) T + passi)\n      list(f = as.numeric(pr$pred), s = as.numeric(pr$se)) })\n}\n\n# Errori sull'insieme di verifica, nella scala originale: il metodo scelto in dettaglio, tutti i metodi\n# per il confronto. Con i logaritmi la previsione riportata è la mediana, exp della previsione centrale.\nmetodi <- c(\"climatologia\", \"ultimo\", \"stagionale\", \"deriva\", \"holtwinters\", \"arima\")\ntutti <- lapply(setNames(metodi, metodi), prevedi)\nmae <- sapply(tutti, function(m) mean(abs(torna(m$f) - verifica)))\nscelto <- tutti[[p$metodo]]\nprev <- torna(scelto$f)\nbasso <- torna(scelto$f - qnorm(0.975) * scelto$s)\nalto <- torna(scelto$f + qnorm(0.975) * scelto$s)\nerrore <- prev - verifica\nmetrics <- metric(\n  \"Mesi di stima\" = n,\n  \"MAE [°C]\" = f(mae[[p$metodo]]),\n  \"RMSE [°C]\" = f(sqrt(mean(errore^2))),\n  \"MAE dei primi 3 mesi [°C]\" = f(mean(abs(errore[1:3]))),\n  \"Rapporto con il MAE della climatologia\" = f(mae[[p$metodo]] / mae[[\"climatologia\"]]),\n  \"Copertura dell’intervallo al 95% [%]\" = f(100 * mean(verifica >= basso & verifica <= alto)),\n  \"Previsione centrale più bassa [°C]\" = f(min(prev)),\n  \"Limite inferiore più basso [°C]\" = f(min(basso)),\n  \"Metodo con il MAE minimo\" = names(which.min(mae))\n)\ndata <- data.frame(anno = observations$anno[(n + 1):(n + h)], mese = observations$mese[(n + 1):(n + h)],\n                   osservato = verifica, previsto = signif(prev, 4), basso = signif(basso, 4),\n                   alto = signif(alto, 4))\n\n# Ultimi anni della serie con la previsione e l'intervallo al 95%; MAE di tutti i metodi; errore\n# assoluto per passo di previsione del metodo scelto e del riferimento.\ntempo <- observations$anno + (observations$mese - 0.5) / 12\nvista <- max(1, n - 72):(n + h)\nstoria <- data.frame(t = tempo[vista], y = y[vista])\nfut <- data.frame(t = tempo[(n + 1):(n + h)], prev = prev, basso = basso, alto = alto)\ng1 <- ggplot() +\n  geom_ribbon(data = fut, aes(t, ymin = basso, ymax = alto), fill = col_geo[2], alpha = 0.18) +\n  geom_line(data = storia, aes(t, y), colour = \"grey35\", linewidth = 0.6) +\n  geom_line(data = fut, aes(t, prev), colour = col_geo[2], linewidth = 1) +\n  geom_vline(xintercept = tempo[n] + 1 / 24, linetype = \"dashed\", colour = \"grey45\") +\n  labs(title = \"Temperatura superficiale e previsione\",\n       subtitle = paste(\"Metodo:\", p$metodo, \"· banda al 95% · trasformazione:\", p$trasformazione),\n       x = \"Anno\", y = \"Temperatura [°C]\")\nconfronto <- data.frame(metodo = factor(metodi, levels = metodi[order(mae)]), mae = mae,\n                        scelto = ifelse(metodi == p$metodo, \"Metodo scelto\", \"Altri metodi\"))\ng2 <- ggplot(confronto, aes(mae, metodo, fill = scelto)) + geom_col(width = 0.65) +\n  scale_fill_manual(values = c(\"Metodo scelto\" = col_geo[2], \"Altri metodi\" = col_geo[1])) +\n  labs(title = \"Errore medio assoluto dei sei metodi\", subtitle = paste(\"Verifica sugli ultimi\", h, \"mesi\"),\n       x = \"MAE [°C]\", y = NULL)\nconfrontati <- unique(c(p$metodo, \"climatologia\"))\npasso <- do.call(rbind, lapply(confrontati, function(m)\n  data.frame(passo = passi, errore = abs(torna(tutti[[m]]$f) - verifica), metodo = m)))\ng3 <- ggplot(passo, aes(passo, errore, colour = metodo)) + geom_line(linewidth = 0.9) + geom_point(size = 1.8) +\n  scale_colour_manual(values = setNames(col_geo[c(2, 1)][seq_along(confrontati)], confrontati)) +\n  labs(title = \"Errore assoluto per passo di previsione\", subtitle = \"Metodo scelto e riferimento\",\n       x = \"Passo [mesi]\", y = \"Errore assoluto [°C]\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\mathrm{MAE}=\\dfrac1h\\sum_{k=1}^{h}\\left|y_{n+k}-\\hat y_{n+k\\mid n}\\right|\\\\ \\hat y^{\\,\\mathrm{deriva}}_{n+k\\mid n}=y_n+k\\,\\dfrac{y_n-y_1}{n-1},\\qquad \\hat y_{n+k\\mid n}\\pm1{,}96\\,\\hat\\sigma_k\\end{gathered}",
+  "formulaExplanation": "Ogni metodo produce, all’origine n, le previsioni ŷ per i passi da 1 a h; l’errore medio assoluto le confronta con i valori osservati che il calcolo non ha usato. La deriva prolunga la variazione media fra il primo e l’ultimo valore. La banda al 95% usa la deviazione standard σ̂_k dell’errore al passo k, che per i metodi semplici cresce con l’orizzonte secondo formule note e per Holt-Winters e ARIMA deriva dal modello stimato.",
+  "reading": "Con il metodo [[p.metodo]] e la trasformazione [[p.trasformazione]], stimato su [[Mesi di stima]] mesi e verificato sui [[p.orizzonte]] successivi, l’errore medio assoluto vale [[MAE [°C]]] °C, pari a [[Rapporto con il MAE della climatologia]] volte quello della climatologia; nei primi tre mesi vale [[MAE dei primi 3 mesi [°C]]] °C. L’intervallo al 95% contiene il [[Copertura dell’intervallo al 95% [%]]]% dei valori osservati e il suo limite inferiore scende fino a [[Limite inferiore più basso [°C]]] °C. Fra i sei metodi il MAE minimo spetta a [[Metodo con il MAE minimo]]."
+}

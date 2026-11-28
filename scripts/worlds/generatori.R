@@ -214,3 +214,15 @@ generatori$M09 <- function(g) {
     as.Date(sprintf('%d-01-01', anno)) + 7 * passo + 3
   data.frame(data = format(data), anno_decimale = round(t, 4), valore = round(y, g$cifre))
 }
+
+# M10 · Serie mensile per 'anni' anni dal gennaio di 'inizio': livello più pendenza per anno, ciclo annuale
+# (ampiezza A1, armonica A2, massimo alla frazione d'anno 'fase'), anomalie AR(1) con coefficiente phi e rumore
+# bianco. Con scala = 'log' la somma descrive log10 del valore, che risulta positivo e asimmetrico.
+generatori$M10 <- function(g) {
+  n <- 12 * g$anni
+  u <- (seq_len(n) - 1) / 12
+  x <- g$livello + g$pendenza * u + g$A1 * cos(2 * pi * (u - g$fase)) + g$A2 * cos(4 * pi * (u - g$fase))
+  x <- x + as.numeric(stats::filter(rnorm(n, 0, g$sd_ar), g$phi, method = 'recursive')) + rnorm(n, 0, g$sd_bianco)
+  y <- if (g$scala == 'log') signif(10^x, g$cifre) else round(x, g$cifre)
+  data.frame(anno = g$inizio + (seq_len(n) - 1) %/% 12, mese = (seq_len(n) - 1) %% 12 + 1, valore = y)
+}
