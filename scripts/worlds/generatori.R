@@ -452,3 +452,18 @@ generatori$M18 <- function(g) {
   })
   do.call(rbind, parti)
 }
+
+# M19 · Datazioni: n analisi della stessa età con incertezze relative uniformi fra due limiti, alcune analisi
+# spostate di quantità dichiarate (eredità, sbiancamento parziale, perdita di piombo, ringiovanimento) e una
+# dispersione aggiuntiva facoltativa; ordine delle righe casuale.
+generatori$M19 <- function(g) {
+  n <- g$n
+  vera <- rep(g$eta, n)
+  k <- length(g$scarti)
+  if (k) vera[seq_len(k)] <- vera[seq_len(k)] + unlist(g$scarti)
+  sig <- vera * runif(n, g$rel[[1]], g$rel[[2]]) / 100
+  x <- rnorm(n, vera, sqrt(sig^2 + g$extra^2))
+  o <- sample(n)
+  data.frame(analisi = sprintf("%s%02d", g$prefisso, seq_len(n)), eta = round(x[o], g$cifre),
+             sigma = round(sig[o], g$cifre))
+}
