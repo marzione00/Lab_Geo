@@ -3,6 +3,10 @@ from pathlib import Path
 import json,os,socket,subprocess,time,urllib.request
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
+# Conteggi attesi letti dai cataloghi: moduli e spedizioni, sistemi stellari, esperimenti R.
+CATALOGUE=json.loads((ROOT/'content/catalogue.json').read_text(encoding='utf-8'))['modules']
+MODULES=len(CATALOGUE);SYSTEMS=sum(m['category']=='moduli' for m in CATALOGUE)
+ACTIVITIES=len(json.loads((ROOT/'content/experiments.json').read_text(encoding='utf-8'))['activities'])
 OUT=ROOT/'qa/browser';OUT.mkdir(parents=True,exist_ok=True)
 with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
 server=subprocess.Popen(['node','scripts/serve.mjs'],cwd=ROOT,env=dict(os.environ,PORT=str(port)),stdout=subprocess.DEVNULL)
@@ -52,7 +56,7 @@ try:
   page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
   try:
    page.goto(url+'#catalogo')
-   wait_true(page,"document.querySelectorAll('.module-card').length===28")
+   wait_true(page,f"document.querySelectorAll('.module-card').length==={MODULES}")
    page.screenshot(path=str(OUT/'indice.png'),full_page=False)
    page.locator('#cerca-moduli').fill('P11')
    assert page.locator('.module-card').count()==1
@@ -60,7 +64,7 @@ try:
    assert page.locator('.module-card').count()==0
    checks.append('Ricerca e filtri combinati')
    page.goto(url+'#indice')
-   expect(page.locator('.galaxy-node')).to_have_count(17)
+   expect(page.locator('.galaxy-node')).to_have_count(SYSTEMS)
    # Stop automatic motion while targeting labels; camera controls stay active.
    page.locator('#motion-toggle').click()
    expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','true')
@@ -89,7 +93,7 @@ try:
    page.locator('#enter-module').click()
    page.get_by_role('heading',name='Estremi, pericolosità e rischio',exact=True).wait_for()
    assert page.evaluate('GeoGalaxy.debug()') is None
-   checks.append('Galassia 3D: camera, pausa, 17 destinazioni, viaggio e smontaggio della scena')
+   checks.append(f'Galassia 3D: camera, pausa, {SYSTEMS} destinazioni, viaggio e smontaggio della scena')
    activities=json.loads((ROOT/'content/experiments.json').read_text())['activities']
    modules=json.loads((ROOT/'content/catalogue.json').read_text())['modules']
    for m in modules:
@@ -102,7 +106,7 @@ try:
     page.goto(url+'#modulo-'+m['id']+'/slide/3')
     page.wait_for_url('**#lezione-'+m['id'])
     page.locator('.lesson-overview').wait_for()
-   checks.append('28 moduli e spedizioni: i vecchi indirizzi delle slide aprono le tappe')
+   checks.append(str(len(modules)) + ' moduli e spedizioni: i vecchi indirizzi delle slide aprono le tappe')
    page.goto(url+'#esperimenti')
    expect(page.locator('.experiment-card')).to_have_count(len(activities))
    page.locator('#search-experiments').fill('bootstrap')
@@ -198,7 +202,7 @@ try:
     expect(page.locator('.page-counter')).to_have_text('09 / 27')
     page.locator('mjx-container[jax="SVG"]').first.wait_for()
     assert_layout('lettura con formule')
-   checks.append('Home, 28 moduli e formule senza overflow a 320/390/430/768/1440 px')
+   checks.append('Home, ' + str(len(modules)) + ' moduli e formule senza overflow a 320/390/430/768/1440 px')
    page.goto('about:blank')  # isolate the timing probes from the animated page and the trace recorder
    shifts=[]
    for vw,vh in [(390,844),(1440,900)]:
@@ -316,12 +320,12 @@ try:
    checks.append('axe-core 4.14: nessuna violazione su 13 rotte')
    page.goto(url+'experiments-harness.html')
    page.locator('#start').click()
-   expect(page.locator('#status')).to_have_text('COMPLETATO · 139 superati · 0 errori',timeout=600000)
+   expect(page.locator('#status')).to_have_text(f'COMPLETATO · {ACTIVITIES} superati · 0 errori',timeout=600000)
    result=json.loads(page.locator('#report').inner_text())
-   assert result['failed'] == 0 and result['passed'] == 139
+   assert result['failed'] == 0 and result['passed'] == ACTIVITIES
    assert all(r['ok'] and not r['differences'] for r in result['results'])
    (OUT/'all-experiments.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
-   checks.append('139 R experiments and all generated SVGs with security validation')
+   checks.append(f'{ACTIVITIES} R experiments and all generated SVGs with security validation')
    assert not errors,errors
   except Exception:
    try: page.screenshot(path=str(OUT/'errore.png'),full_page=False)
