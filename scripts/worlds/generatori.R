@@ -195,3 +195,22 @@ generatori$M08 <- function(g) {
   d <- d[sample(nrow(d)), ]
   data.frame(campione = sprintf('%s%02d', g$prefisso, seq_len(nrow(d))), d, check.names = FALSE, row.names = NULL)
 }
+
+# M09 · Serie regolare con 'frequenza' valori per anno per 'anni' anni a partire da 'inizio': livello, pendenza
+# per anno, un evento documentato al tempo 'evento_t' (salto di ampiezza 'evento_d' oppure variazione della
+# pendenza di 'evento_d' per anno), ciclo annuale con ampiezza A1 (crescente del fattore 1 + crescita nel periodo)
+# e massimo alla frazione d'anno 'fase', armonica semestrale A2, rumore AR(1) con coefficiente phi e rumore bianco.
+generatori$M09 <- function(g) {
+  n <- g$frequenza * g$anni
+  t <- g$inizio + (seq_len(n) - 1) / g$frequenza
+  u <- t - g$inizio
+  ampiezza <- g$A1 * (1 + g$crescita * u / g$anni)
+  y <- g$livello + g$pendenza * u + ampiezza * cos(2 * pi * (u - g$fase)) + g$A2 * cos(4 * pi * (u - g$fase))
+  y <- y + if (g$evento == 'salto') g$evento_d * (t >= g$evento_t) else g$evento_d * pmax(t - g$evento_t, 0)
+  y <- y + as.numeric(stats::filter(rnorm(n, 0, g$sd_ar), g$phi, method = 'recursive')) + rnorm(n, 0, g$sd_bianco)
+  anno <- floor(t + 1e-9)
+  passo <- round((t - anno) * g$frequenza)
+  data <- if (g$frequenza == 12) as.Date(sprintf('%d-%02d-15', anno, passo + 1)) else
+    as.Date(sprintf('%d-01-01', anno)) + 7 * passo + 3
+  data.frame(data = format(data), anno_decimale = round(t, 4), valore = round(y, g$cifre))
+}
