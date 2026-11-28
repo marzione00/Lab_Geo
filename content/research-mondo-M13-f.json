@@ -1,0 +1,97 @@
+{
+  "id": "mondo-M13-f",
+  "worldId": "M13-f",
+  "module": "M13",
+  "synthetic": true,
+  "level": 2,
+  "title": "L’età della base di una sequenza di loess di Chronos f",
+  "question": "Quanto è antica la base della sequenza di loess di Chronos f, un metro sotto la datazione più profonda, e quanto dipende la risposta dal modello età-profondità?",
+  "narrative": [
+    "Le pianure di Chronos f sono coperte da loess, polveri trasportate dal vento e accumulate per decine di millenni, interrotte da paleosuoli formati nei periodi di deposizione lenta. Una parete di 12 m è datata con sei età di luminescenza otticamente stimolata, con incertezze di circa l’8%.",
+    "T. Stevens e colleghi, con datazioni di luminescenza ravvicinate nel Plateau del Loess cinese, hanno mostrato che la sedimentazione è episodica, con tassi che variano rapidamente e discontinuità frequenti. Nel generatore il loess si accumula a 2-3 cm per secolo, mentre il paleosuolo fra 700 e 900 cm cresce di meno di 1 cm per secolo.",
+    "La base della sezione, a 1150 cm, si trova sotto l’ultima datazione, a 1050 cm: la sua età richiede un’estrapolazione. L’indagine confronta la stima dell’interpolazione, prolungata con l’ultimo segmento, con quella della retta pesata, e la durata del paleosuolo nei due modelli."
+  ],
+  "prerequisites": [
+    "M05",
+    "M13"
+  ],
+  "preparation": "Interpolazione lineare, regressione pesata, simulazione di variabili normali, quantili.",
+  "steps": [
+    "Stima l’età a 1150 cm con l’interpolazione e con la retta pesata.",
+    "Confronta la durata del paleosuolo fra 720 e 880 cm nei due modelli.",
+    "Valuta lo scarto normalizzato medio della retta."
+  ],
+  "limitations": [
+    "Campione sintetico: la sezione è continua, mentre le sequenze di loess reali possono contenere erosioni e lacune non visibili sul terreno.",
+    "Il modello classico tratta come indipendenti le età delle ancore e ignora la regolarità dell’accumulo: le sue bande tendono a sottostimare l’incertezza, come mostrato dalle simulazioni di Blaauw e colleghi.",
+    "Le età normali sostituiscono le distribuzioni calibrate delle datazioni al radiocarbonio, spesso asimmetriche e con più massimi."
+  ],
+  "sources": [
+    {
+      "label": "Stevens e colleghi 2006 · Sedimentazione e diagenesi del loess cinese, Geology 34",
+      "url": "https://pure.royalholloway.ac.uk/en/publications/sedimentation-and-diagenesis-of-chinese-loess-implications-for-th/"
+    },
+    {
+      "label": "Blaauw 2010 · Methods and code for classical age-modelling of radiocarbon sequences",
+      "url": "https://doi.org/10.1016/j.quageo.2010.01.002"
+    },
+    {
+      "label": "Telford, Heegaard e Birks 2004 · All age-depth models are wrong: but how badly?",
+      "url": "https://doi.org/10.1016/j.quascirev.2003.11.003"
+    },
+    {
+      "label": "Blaauw e colleghi 2018 · Double the dates and go for Bayes",
+      "url": "https://research-portal.st-andrews.ac.uk/en/publications/double-the-dates-and-go-for-bayes-impacts-of-model-choice-dating-/"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Modello età-profondità",
+      "value": "interpolazione",
+      "options": [
+        {
+          "value": "interpolazione",
+          "label": "Interpolazione lineare fra le ancore"
+        },
+        {
+          "value": "regressione",
+          "label": "Retta dei minimi quadrati pesati"
+        }
+      ]
+    },
+    {
+      "key": "esclusa",
+      "type": "number",
+      "label": "Ancora esclusa, numerata dall’alto (0: nessuna)",
+      "value": 0,
+      "min": 0,
+      "max": 6,
+      "step": 1
+    },
+    {
+      "key": "profondita",
+      "type": "number",
+      "label": "Profondità di cui stimare l’età [cm]",
+      "value": 1150,
+      "min": 0,
+      "max": 1200,
+      "step": 10
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 2000 simulazioni delle età delle ancore.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Sezione: le righe di tipo ancora portano profondità, età e deviazione standard delle datazioni,\n# quelle di tipo campione profondità e valore del proxy. L'ancora esclusa è numerata dall'alto.\nanc <- observations[observations$tipo == \"ancora\", ]\ncmp <- observations[observations$tipo == \"campione\", ]\nanc <- anc[order(anc$profondita), ]\nusate <- if (p$esclusa > 0) anc[-p$esclusa, ] else anc\nstopifnot(nrow(usate) >= 3, all(usate$sd_anni > 0), !anyNA(cmp$proxy))\n\n# Modello età-profondità: interpolazione lineare fra le ancore, prolungata oltre le estreme con i segmenti\n# terminali, oppure retta dei minimi quadrati pesati con 1/sd². Ogni simulazione estrae le età delle ancore\n# dalle loro distribuzioni normali; con l'interpolazione si scartano le simulazioni con età non crescenti.\nprolunga <- function(x, y, z) {\n  out <- approx(x, y, z)$y\n  k <- length(x)\n  sopra <- z < x[1]\n  sotto <- z > x[k]\n  out[sopra] <- y[1] + (z[sopra] - x[1]) * (y[2] - y[1]) / (x[2] - x[1])\n  out[sotto] <- y[k] + (z[sotto] - x[k]) * (y[k] - y[k - 1]) / (x[k] - x[k - 1])\n  out\n}\neta_a <- function(e, z) {\n  if (p$modello == \"interpolazione\") return(prolunga(usate$profondita, e, z))\n  b <- lm.wfit(cbind(1, usate$profondita), e, 1 / usate$sd_anni^2)$coefficients\n  b[1] + b[2] * z\n}\nsimulazioni <- 2000\nk <- nrow(usate)\nE <- matrix(rnorm(simulazioni * k, rep(usate$eta_anni, simulazioni), rep(usate$sd_anni, simulazioni)),\n            simulazioni, k, byrow = TRUE)\nif (p$modello == \"interpolazione\") E <- E[apply(E, 1, function(e) all(diff(e) > 0)), , drop = FALSE]\nstopifnot(nrow(E) >= 50)\nz <- c(p$profondita, 720, 880, usate$profondita, cmp$profondita)\nA <- t(apply(E, 1, eta_a, z = z))\n\n# Età della profondità scelta; durata dell'intervallo fra 720 e 880 cm calcolata entro ogni\n# simulazione oppure con estremi presi da simulazioni diverse; accordo delle ancore con il modello mediano.\nq <- function(x) quantile(x, c(0.025, 0.5, 0.975), names = FALSE)\neta_p <- q(A[, 1])\ndurata <- A[, 3] - A[, 2]\nindipendente <- A[, 3] - sample(A[, 2])\nmediana <- apply(A, 2, median)\nresidui <- (mediana[3 + seq_len(k)] - usate$eta_anni) / usate$sd_anni\neta_c <- mediana[-(1:(3 + k))]\nfuori <- p$profondita < min(usate$profondita) || p$profondita > max(usate$profondita)\nmetrics <- metric(\n  \"Ancore usate\" = k,\n  \"Simulazioni accettate [%]\" = f(100 * nrow(E) / simulazioni),\n  \"Età mediana alla profondità scelta [anni]\" = round(eta_p[2]),\n  \"Limite inferiore al 95% [anni]\" = round(eta_p[1]),\n  \"Limite superiore al 95% [anni]\" = round(eta_p[3]),\n  \"Estrapolazione\" = if (fuori) \"sì\" else \"no\",\n  \"Durata dell’intervallo [anni]\" = round(median(durata)),\n  \"Ampiezza al 95% della durata [anni]\" = round(diff(q(durata)[c(1, 3)])),\n  \"Ampiezza al 95% con estremi indipendenti [anni]\" = round(diff(q(indipendente)[c(1, 3)])),\n  \"Tasso di accumulo nell’intervallo [cm per secolo]\" = f(100 * (880 - 720) / median(durata)),\n  \"Scarto normalizzato medio delle ancore\" = f(sqrt(mean(residui^2))),\n  \"Passo temporale massimo fra campioni [anni]\" = round(max(diff(eta_c))),\n  \"Passo temporale minimo fra campioni [anni]\" = round(min(diff(eta_c)))\n)\ndata <- data.frame(profondita = cmp$profondita, eta_mediana = round(eta_c), proxy = cmp$proxy)\n\n# Modello età-profondità con la banda al 95% e le ancore; proxy sulla scala del tempo con l'intervallo\n# fra 720 e 880 cm; distribuzioni della durata con estremi della stessa simulazione e indipendenti.\nfascia <- data.frame(prof = z[-(1:(3 + k))], basso = apply(A[, -(1:(3 + k))], 2, quantile, 0.025),\n                     mediana = eta_c, alto = apply(A[, -(1:(3 + k))], 2, quantile, 0.975))\nanc$stato <- ifelse(seq_len(nrow(anc)) == p$esclusa, \"Esclusa\", \"Usata\")\ng1 <- ggplot(fascia, aes(prof)) +\n  geom_ribbon(aes(ymin = basso, ymax = alto), fill = col_geo[1], alpha = 0.25) +\n  geom_line(aes(y = mediana), colour = col_geo[1], linewidth = 1) +\n  geom_pointrange(data = anc, aes(x = profondita, y = eta_anni, ymin = eta_anni - 2 * sd_anni,\n                                  ymax = eta_anni + 2 * sd_anni, colour = stato), inherit.aes = FALSE) +\n  geom_vline(xintercept = p$profondita, linetype = \"dashed\", colour = \"grey45\") +\n  scale_colour_manual(values = c(\"Usata\" = \"#122D3B\", \"Esclusa\" = col_geo[2]), drop = FALSE) +\n  scale_x_reverse() + coord_flip() +\n  labs(title = \"Modello età-profondità\", subtitle = paste(\"Modello:\", p$modello, \"· banda al 95% · barre: ±2 sd\"),\n       x = \"Profondità [cm]\", y = \"Età [anni]\")\nlim <- median(A[, 2])\nlim2 <- median(A[, 3])\ng2 <- ggplot(data, aes(eta_mediana, proxy)) +\n  annotate(\"rect\", xmin = lim, xmax = lim2, ymin = -Inf, ymax = Inf, fill = col_geo[2], alpha = 0.15) +\n  geom_line(colour = \"grey60\", linewidth = 0.4) + geom_point(colour = col_geo[1], size = 1.2) +\n  labs(title = \"Proxy sulla scala del tempo\",\n       subtitle = \"Età mediane dei campioni · area: intervallo fra 720 e 880 cm\",\n       x = \"Età [anni]\", y = \"Suscettività magnetica [10⁻⁸ m³/kg]\")\ndurate <- data.frame(d = c(durata, indipendente),\n                     modo = rep(c(\"Estremi della stessa simulazione\", \"Estremi indipendenti\"),\n                                each = length(durata)))\ng3 <- ggplot(durate, aes(d, fill = modo)) + geom_density(alpha = 0.45, colour = NA) +\n  scale_fill_manual(values = col_geo[1:2]) +\n  labs(title = \"Durata dell’intervallo\", subtitle = \"Fra 720 e 880 cm\", x = \"Durata [anni]\",\n       y = \"Densità\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}t(z)=t_i+(z-z_i)\\,\\dfrac{t_{i+1}-t_i}{z_{i+1}-z_i},\\qquad z_i\\le z\\le z_{i+1}\\\\ t_i^{(s)}\\sim\\mathcal N\\!\\left(\\hat t_i,\\sigma_i^2\\right),\\qquad D^{(s)}=t^{(s)}(z_2)-t^{(s)}(z_1)\\end{gathered}",
+  "formulaExplanation": "Fra due ancore consecutive, alle profondità z_i e z_{i+1}, l’età cresce linearmente con la profondità. In ogni simulazione s le età delle ancore vengono estratte da distribuzioni normali centrate sulle età misurate t̂_i con deviazioni standard σ_i. La durata D fra le profondità z₁ e z₂ si calcola entro la stessa simulazione, per cui conserva la covarianza dovuta alle ancore comuni ai due estremi.",
+  "reading": "Con [[Ancore usate]] ancore e il modello [[p.modello]] viene accettato il [[Simulazioni accettate [%]]]% delle simulazioni. A [[p.profondita]] cm l’età mediana è [[Età mediana alla profondità scelta [anni]]] anni, con intervallo al 95% da [[Limite inferiore al 95% [anni]]] a [[Limite superiore al 95% [anni]]] anni; estrapolazione: [[Estrapolazione]]. L’intervallo fra 720 e 880 cm dura [[Durata dell’intervallo [anni]]] anni, con ampiezza al 95% di [[Ampiezza al 95% della durata [anni]]] anni, contro [[Ampiezza al 95% con estremi indipendenti [anni]]] anni con estremi indipendenti. Lo scarto normalizzato medio delle ancore vale [[Scarto normalizzato medio delle ancore]]."
+}

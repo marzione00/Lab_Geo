@@ -290,3 +290,26 @@ generatori$M12 <- function(g) {
              zona = as.vector(t(zona)), area = round(rep(cos(lat * pi / 180), each = nc), 4),
              continuo = round(as.vector(t(cont)), 4), metano = round(as.vector(t(met)), 4))
 }
+
+# M13 · Archivio sedimentario: curva età-profondità vera, lineare a tratti fra i nodi (nodi_prof, nodi_eta).
+# Le ancore hanno età vera più un errore normale con la loro deviazione standard; l'ancora 'anomala' riceve uno
+# scarto aggiuntivo 'scarto', come una datazione su materiale rimaneggiato. I campioni del proxy, ogni 'passo'
+# unità di profondità, seguono una sinusoide nel tempo vero più un evento (età fra evento[1] ed evento[2],
+# variazione 'salto') e un rumore normale.
+generatori$M13 <- function(g) {
+  vera <- function(z) approx(unlist(g$nodi_prof), unlist(g$nodi_eta), z)$y
+  zp <- unlist(g$ancore_prof)
+  sd <- unlist(g$ancore_sd)
+  eta <- vera(zp) + rnorm(length(zp), 0, sd)
+  if (!is.null(g$anomala)) eta[g$anomala] <- eta[g$anomala] + g$scarto
+  zc <- seq(g$passo, max(unlist(g$nodi_prof)), by = g$passo)
+  tc <- vera(zc)
+  ev <- unlist(g$evento)
+  proxy <- g$livello + g$ampiezza * sin(2 * pi * tc / g$periodo) + g$salto * (tc > ev[1] & tc < ev[2]) +
+    rnorm(length(zc), 0, g$rumore)
+  rbind(
+    data.frame(tipo = 'ancora', codice = sprintf('%s-%d', g$prefisso, seq_along(zp)), profondita = zp,
+               eta_anni = round(eta / g$arrotonda) * g$arrotonda, sd_anni = sd, proxy = NA),
+    data.frame(tipo = 'campione', codice = sprintf('C%03d', seq_along(zc)), profondita = zc, eta_anni = NA,
+               sd_anni = NA, proxy = round(proxy, g$cifre)))
+}
