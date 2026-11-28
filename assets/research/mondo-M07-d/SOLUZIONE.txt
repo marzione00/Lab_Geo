@@ -1,0 +1,155 @@
+Altezza e diametro dei piccoli vulcani a scudo di Cassini d
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Molte relazioni di scala della geologia, fra dimensioni, portate e profondità, seguono leggi di potenza. La soluzione confronta la retta nelle unità originali con quella nel piano dei logaritmi, misura l’influenza delle singole osservazioni e costruisce una previsione con il suo intervallo, distinguendo la mediana dalla media quando si torna dalle unità logaritmiche a quelle originali.
+
+
+
+SUGGERIMENTI
+
+1. Se y = a x^b, quale relazione lega log₁₀ y e log₁₀ x? Che significato assume la pendenza della retta?
+
+2. Nel grafico dei residui della scala lineare, la dispersione resta costante al crescere del valore stimato?
+
+3. La distanza di Cook di un’osservazione dipende dal suo residuo e dalla sua posizione lungo l’asse orizzontale: quali coppie possono spostare di più la retta?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Preparare le variabili
+
+Il codice copia il diametro e l’altezza dello scudo in un data frame, verifica che siano positive, conserva le osservazioni fino al massimo scelto del diametro e calcola i logaritmi decimali quando la scala è logaritmica. Il controllo sulla positività precede il logaritmo, che per valori nulli o negativi non è definito.
+
+
+
+# Coppie il diametro e l’altezza dello scudo: entrambe positive e distribuite su più ordini di grandezza;
+# si conservano le osservazioni fino al valore massimo scelto del diametro.
+d <- data.frame(x = observations$diametro_km, y = observations$altezza_m)
+stopifnot(all(d$x > 0), all(d$y > 0))
+d <- d[d$x <= p$xmax, ]
+stopifnot(nrow(d) >= 10)
+logscala <- p$scala == "logaritmica"
+d$X <- if (logscala) log10(d$x) else d$x
+d$Y <- if (logscala) log10(d$y) else d$y
+
+
+
+Con i parametri iniziali entrano nell’analisi 60 coppie.
+
+
+
+2. Stimare la retta e misurare l’influenza
+
+lm stima la retta ai minimi quadrati. cooks.distance misura, per ogni osservazione, lo spostamento complessivo dei valori stimati quando quella osservazione viene tolta, in unità della varianza dei residui; le coppie oltre 4/n sono segnalate. Quando il controllo le esclude, la retta viene stimata di nuovo senza di esse.
+
+
+
+# Minimi quadrati su tutte le coppie; la distanza di Cook misura quanto ciascuna osservazione
+# sposta la retta, e la soglia 4/n segnala quelle influenti.
+fit_tutte <- lm(Y ~ X, data = d)
+d$cook <- cooks.distance(fit_tutte)
+d$influente <- d$cook > 4 / nrow(d)
+usate <- if (p$influenti == "escluse") d[!d$influente, ] else d
+fit <- lm(Y ~ X, data = usate)
+s <- summary(fit)$coefficients
+
+
+
+Nel piano dei logaritmi la pendenza vale 0,876, con errore standard 0,037, e 3 coppie superano la soglia di Cook.
+
+
+
+3. Prevedere e tornare alle unità originali
+
+predict con interval = "prediction" fornisce la previsione e l’intervallo al 95% per una nuova osservazione nel valore scelto del diametro. Nella scala logaritmica i tre valori tornano alle unità originali con la potenza di 10: la previsione diventa la mediana condizionata, e il fattore di Duan, media di 10 elevato ai residui, indica di quanto la media supera la mediana.
+
+
+
+# Previsione con intervallo al 95% nel valore scelto. Nel piano dei logaritmi la retta stima la
+# mediana: il fattore di Duan, media di 10 elevato ai residui, la riporta alla media.
+nuovo <- data.frame(X = if (logscala) log10(p$x0) else p$x0)
+pr <- predict(fit, nuovo, interval = "prediction", level = 0.95)
+duan <- if (logscala) mean(10^residuals(fit)) else 1
+if (logscala) pr <- 10^pr
+metrics <- metric(
+  "Osservazioni usate" = nrow(usate),
+  "Pendenza" = f(s[2, 1]),
+  "Errore standard della pendenza" = f(s[2, 2], 2),
+  "R quadro" = f(summary(fit)$r.squared),
+  "Osservazioni influenti" = sum(d$influente),
+  "Altezza prevista [m]" = f(pr[1]),
+  "Limite inferiore al 95%" = f(pr[2]),
+  "Limite superiore al 95%" = f(pr[3]),
+  "Fattore di Duan" = f(duan),
+  "Estrapolazione" = if (p$x0 > max(d$x) || p$x0 < min(d$x)) "sì" else "no"
+)
+data <- data.frame(d[, c("x", "y")], cook = round(d$cook, 4), influente = d$influente)
+names(data)[1:2] <- c("diametro_km", "altezza_m")
+
+
+
+Per un diametro di 15 km la previsione è 346 m, con intervallo da 202 a 593 m; il fattore di Duan vale 1,03.
+
+
+
+4. Rappresentare dati e residui
+
+Il primo grafico riporta le coppie, la retta e la banda di previsione nelle unità originali, con assi logaritmici quando la stima avviene nei logaritmi; le osservazioni influenti hanno un colore distinto. Il secondo grafico riporta i residui contro i valori stimati, per controllare linearità e varianza costante.
+
+
+
+# Dati, retta stimata e banda di previsione nelle unità originali; residui contro valori stimati.
+griglia <- data.frame(X = seq(min(d$X), max(d$X), length.out = 200))
+banda <- as.data.frame(predict(fit, griglia, interval = "prediction", level = 0.95))
+banda$x <- if (logscala) 10^griglia$X else griglia$X
+if (logscala) banda[, c("fit", "lwr", "upr")] <- 10^banda[, c("fit", "lwr", "upr")]
+d$stato <- ifelse(d$influente, "Influente (Cook > 4/n)", "Regolare")
+g1 <- ggplot(d, aes(x = x, y = y)) +
+  geom_ribbon(data = banda, aes(x = x, ymin = lwr, ymax = upr), inherit.aes = FALSE,
+              fill = col_geo[1], alpha = 0.15) +
+  geom_line(data = banda, aes(x = x, y = fit), colour = col_geo[2], linewidth = 1) +
+  geom_point(aes(colour = stato), size = 2.4, alpha = 0.85) +
+  scale_colour_manual(values = c("Influente (Cook > 4/n)" = col_geo[2], "Regolare" = col_geo[1])) +
+  labs(title = "Altezza e diametro degli scudi vulcanici", subtitle = paste("Scala", p$scala, "· banda: previsione al 95%"),
+       x = "Diametro alla base [km]", y = "Altezza [m]")
+if (logscala) g1 <- g1 + scale_x_log10() + scale_y_log10()
+usate$stimato <- fitted(fit)
+usate$residuo <- residuals(fit)
+g2 <- ggplot(usate, aes(x = stimato, y = residuo)) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_point(colour = col_geo[1], size = 2.2, alpha = 0.85) +
+  labs(title = "Residui del modello", subtitle = if (logscala) "Unità logaritmiche (log10)" else "Unità originali",
+       x = "Valore stimato", y = "Residuo")
+plots <- list(g1, g2)
+
+
+
+I residui non mostrano strutture: la loro deviazione standard, 0,11 in log10, resta circa costante lungo tutto l’intervallo dei diametri.
+
+
+
+INTERPRETAZIONE
+
+L’esponente stimato vale 0,876 con errore standard 0,037: l’intervallo di due errori standard esclude 1, e gli scudi più larghi risultano relativamente più bassi, come nel generatore. Per un diametro di 15 km l’altezza mediana prevista è 346 m, con intervallo al 95% da 202 a 593 m.
+
+Nella scala lineare la pendenza vale 21,5 m per km e l’intervallo di previsione per un diametro di 15 km va da 248 a 443 m. Con varianza supposta costante l’intervallo ha la stessa ampiezza per valori piccoli e grandi del diametro, mentre i dati mostrano una dispersione proporzionale al livello: la scala logaritmica descrive questa dispersione con un errore moltiplicativo.
+
+
+
+La regressione non lineare di y = a x^b con nls stima i parametri nelle unità originali; con un errore additivo sottovaluta però la dispersione dei valori grandi.
+
+Una regressione robusta, per esempio con lo stimatore di Huber, riduce il peso delle osservazioni anomale senza escluderle.
+
+
+
+LIMITI E CONTROLLI
+
+Escludere le osservazioni influenti senza una ragione fisica riduce artificialmente la dispersione e restringe l’intervallo di previsione.
+
+Una previsione oltre il massimo osservato del diametro è un’estrapolazione: la legge di potenza può cambiare forma fuori dall’intervallo dei dati.
+
+Usare 10 elevato alla previsione logaritmica come stima della media la sottostima; il fattore di Duan corregge la distorsione quando i residui sono omogenei.

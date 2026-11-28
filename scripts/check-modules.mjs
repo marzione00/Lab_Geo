@@ -25,6 +25,8 @@ const ON_DEMAND = {
   'objects-scenes.js': ['GeoObjectEngine', 'GeoObjectScenes'],
   // assets/lessons/<ID>.js add entries to window.GEO_LESSONS.
   'lessons/*.js': ['GEO_LESSONS'],
+  // assets/worlds/<world>.js add the full investigation of a world to window.GEO_WORLD_RESEARCH.
+  'worlds/*.js': ['GEO_WORLD_RESEARCH'],
 };
 // assets/content/*.js add entries to window.GEO_MODULES, the cache that app.js creates.
 const HOSTS = new Set(['root', 'window', 'globalThis', 'self']);

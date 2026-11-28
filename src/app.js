@@ -37,6 +37,7 @@
   const labDetails = () => loadData('experiments-details.js', () => !!window.GEO_LABS?.detailed);
   const solutions = () => loadData('solution-data.js', () => !!window.GEO_SOLUTIONS);
   const lessonData = id => loadData('lessons/' + id + '.js', () => !!window.GEO_LESSONS?.[id]);
+  const worldData = id => loadData('worlds/' + id + '.js', () => !!window.GEO_WORLD_RESEARCH?.[id]);
   const lessonIndex = window.GEO_LESSON_INDEX || {};
   // Briefing: stylesheet and script, both with SRI, loaded only when the briefing or a hint is shown.
   let briefingStyle = null;
@@ -398,7 +399,9 @@
     if (r.type !== 'experiment' && r.type !== 'exploration' && r.type !== 'object') return true;
     if (!window.GEO_LABS?.detailed && r.type === 'experiment')
       main.innerHTML = html`<p class="loading">Apertura del laboratorio…</p>`;
-    await Promise.all([labDetails(), r.type === 'experiment' ? null : solutions()]);
+    // A world with its own investigation loads the full text and the worked solution with the page.
+    const world = r.type === 'exploration' && window.GeoResearch?.forWorld(r.world)?.synthetic ? r.world : null;
+    await Promise.all([labDetails(), r.type === 'experiment' ? null : solutions(), world && worldData(world)]);
     return token === renderId;
   }
   async function moduleView(r, token) {

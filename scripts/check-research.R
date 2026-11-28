@@ -2,7 +2,9 @@
 suppressPackageStartupMessages(library(jsonlite))
 source('R/lab-common.R')
 files <- list.files('content', '^research-.*[.]json$', full.names=TRUE)
-stopifnot(length(files)==10)
+# Con un argomento controlla soltanto i progetti corrispondenti e non aggiorna qa/research-r.json.
+filtro <- commandArgs(TRUE)
+if (length(filtro)) files <- files[grepl(filtro[1], files)] else stopifnot(length(files)==10)
 results <- list(); locale_checks <- list()
 for (file in files) {
   a <- fromJSON(file,simplifyVector=FALSE)
@@ -42,4 +44,4 @@ for (file in files) {
     Sys.setlocale('LC_COLLATE',old_locale)
   }
 }
-write_json(list(status='passed',R=R.version.string,ggplot2=as.character(packageVersion('ggplot2')),checks=results,localeChecks=locale_checks),'qa/research-r.json',auto_unbox=TRUE,pretty=TRUE)
+if (!length(filtro)) write_json(list(status='passed',R=R.version.string,ggplot2=as.character(packageVersion('ggplot2')),checks=results,localeChecks=locale_checks),'qa/research-r.json',auto_unbox=TRUE,pretty=TRUE)

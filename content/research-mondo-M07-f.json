@@ -1,0 +1,117 @@
+{
+  "id": "mondo-M07-f",
+  "worldId": "M07-f",
+  "module": "M07",
+  "synthetic": true,
+  "level": 1,
+  "title": "Concentrazione dei sedimenti e portata dei fiumi di Cassini f",
+  "question": "Quale concentrazione di sedimenti in sospensione è attesa in una piena di 400 m³/s, e di quanto la retta dei logaritmi sottostima la media?",
+  "narrative": [
+    "Nei fiumi di Cassini f la concentrazione dei sedimenti in sospensione cresce con la portata: le piene erodono le sponde e rimettono in movimento il materiale depositato sul fondo. La relazione, detta curva di torbidità, si stima con poche misure di concentrazione e si applica poi alla registrazione continua della portata per calcolare il carico trasportato.",
+    "Il campione sintetico riporta 55 prelievi con portata fra 2 e 600 m³/s e concentrazione in mg/L. La dispersione attorno alla legge di potenza è ampia, come nei fiumi reali, dove a parità di portata la concentrazione dipende dalla stagione e dalla fase della piena.",
+    "R. I. Ferguson mostrò nel 1986 che la regressione ai minimi quadrati sul logaritmo della concentrazione tende a sottostimare il carico, con un difetto che cresce con la dispersione attorno alla curva e può raggiungere il 50%. Il fattore di Duan quantifica la correzione."
+  ],
+  "prerequisites": [
+    "M05",
+    "M07"
+  ],
+  "preparation": "Logaritmi in base 10, regressione lineare ai minimi quadrati, residui e intervalli di previsione.",
+  "steps": [
+    "Stima la curva nel piano dei logaritmi e leggi il fattore di Duan.",
+    "Confronta l’intervallo di previsione per 400 m³/s nella scala logaritmica e in quella lineare.",
+    "Esamina nel grafico dei residui della scala lineare la dispersione alle portate elevate."
+  ],
+  "limitations": [
+    "Catalogo sintetico: nessuna isteresi fra la fase crescente e quella calante delle piene, che nei fiumi reali produce concentrazioni diverse a parità di portata.",
+    "La distanza di Cook indica quanto una coppia sposta la retta; la sua esclusione richiede una ragione fisica documentata.",
+    "L’intervallo di previsione presuppone residui indipendenti, con varianza costante nella scala della regressione."
+  ],
+  "sources": [
+    {
+      "label": "Ferguson 1986 · River loads underestimated by rating curves",
+      "url": "https://doi.org/10.1029/wr022i001p00074"
+    },
+    {
+      "label": "USGS · Cohn e colleghi 1989, Estimating constituent loads",
+      "url": "https://pubs.usgs.gov/publication/70016408"
+    },
+    {
+      "label": "R · documentazione di lm",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html"
+    },
+    {
+      "label": "R · distanza di Cook e misure di influenza",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html"
+    },
+    {
+      "label": "Duan 1983 · Smearing estimate, JASA 78",
+      "url": "https://doi.org/10.2307/2288126"
+    }
+  ],
+  "controls": [
+    {
+      "key": "scala",
+      "type": "select",
+      "label": "Scala della regressione",
+      "value": "logaritmica",
+      "options": [
+        {
+          "value": "logaritmica",
+          "label": "Logaritmica in entrambi gli assi"
+        },
+        {
+          "value": "lineare",
+          "label": "Lineare nelle unità originali"
+        }
+      ]
+    },
+    {
+      "key": "influenti",
+      "type": "select",
+      "label": "Osservazioni influenti",
+      "value": "incluse",
+      "options": [
+        {
+          "value": "incluse",
+          "label": "Incluse nella stima"
+        },
+        {
+          "value": "escluse",
+          "label": "Escluse se la distanza di Cook supera 4/n"
+        }
+      ]
+    },
+    {
+      "key": "xmax",
+      "type": "number",
+      "label": "Portata massima inclusa [m³/s]",
+      "value": 600,
+      "min": 50,
+      "max": 600,
+      "step": 10
+    },
+    {
+      "key": "x0",
+      "type": "number",
+      "label": "Portata della previsione [m³/s]",
+      "value": 400,
+      "min": 2,
+      "max": 600,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Coppie la portata e la concentrazione dei sedimenti: entrambe positive e distribuite su più ordini di grandezza;\n# si conservano le osservazioni fino al valore massimo scelto della portata.\nd <- data.frame(x = observations$portata_m3s, y = observations$concentrazione_mgL)\nstopifnot(all(d$x > 0), all(d$y > 0))\nd <- d[d$x <= p$xmax, ]\nstopifnot(nrow(d) >= 10)\nlogscala <- p$scala == \"logaritmica\"\nd$X <- if (logscala) log10(d$x) else d$x\nd$Y <- if (logscala) log10(d$y) else d$y\n\n# Minimi quadrati su tutte le coppie; la distanza di Cook misura quanto ciascuna osservazione\n# sposta la retta, e la soglia 4/n segnala quelle influenti.\nfit_tutte <- lm(Y ~ X, data = d)\nd$cook <- cooks.distance(fit_tutte)\nd$influente <- d$cook > 4 / nrow(d)\nusate <- if (p$influenti == \"escluse\") d[!d$influente, ] else d\nfit <- lm(Y ~ X, data = usate)\ns <- summary(fit)$coefficients\n\n# Previsione con intervallo al 95% nel valore scelto. Nel piano dei logaritmi la retta stima la\n# mediana: il fattore di Duan, media di 10 elevato ai residui, la riporta alla media.\nnuovo <- data.frame(X = if (logscala) log10(p$x0) else p$x0)\npr <- predict(fit, nuovo, interval = \"prediction\", level = 0.95)\nduan <- if (logscala) mean(10^residuals(fit)) else 1\nif (logscala) pr <- 10^pr\nmetrics <- metric(\n  \"Osservazioni usate\" = nrow(usate),\n  \"Pendenza\" = f(s[2, 1]),\n  \"Errore standard della pendenza\" = f(s[2, 2], 2),\n  \"R quadro\" = f(summary(fit)$r.squared),\n  \"Osservazioni influenti\" = sum(d$influente),\n  \"Concentrazione prevista [mg/L]\" = f(pr[1]),\n  \"Limite inferiore al 95%\" = f(pr[2]),\n  \"Limite superiore al 95%\" = f(pr[3]),\n  \"Fattore di Duan\" = f(duan),\n  \"Estrapolazione\" = if (p$x0 > max(d$x) || p$x0 < min(d$x)) \"sì\" else \"no\"\n)\ndata <- data.frame(d[, c(\"x\", \"y\")], cook = round(d$cook, 4), influente = d$influente)\nnames(data)[1:2] <- c(\"portata_m3s\", \"concentrazione_mgL\")\n\n# Dati, retta stimata e banda di previsione nelle unità originali; residui contro valori stimati.\ngriglia <- data.frame(X = seq(min(d$X), max(d$X), length.out = 200))\nbanda <- as.data.frame(predict(fit, griglia, interval = \"prediction\", level = 0.95))\nbanda$x <- if (logscala) 10^griglia$X else griglia$X\nif (logscala) banda[, c(\"fit\", \"lwr\", \"upr\")] <- 10^banda[, c(\"fit\", \"lwr\", \"upr\")]\nd$stato <- ifelse(d$influente, \"Influente (Cook > 4/n)\", \"Regolare\")\ng1 <- ggplot(d, aes(x = x, y = y)) +\n  geom_ribbon(data = banda, aes(x = x, ymin = lwr, ymax = upr), inherit.aes = FALSE,\n              fill = col_geo[1], alpha = 0.15) +\n  geom_line(data = banda, aes(x = x, y = fit), colour = col_geo[2], linewidth = 1) +\n  geom_point(aes(colour = stato), size = 2.4, alpha = 0.85) +\n  scale_colour_manual(values = c(\"Influente (Cook > 4/n)\" = col_geo[2], \"Regolare\" = col_geo[1])) +\n  labs(title = \"Curva di torbidità dei fiumi di Cassini f\", subtitle = paste(\"Scala\", p$scala, \"· banda: previsione al 95%\"),\n       x = \"Portata [m³/s]\", y = \"Sedimenti in sospensione [mg/L]\")\nif (logscala) g1 <- g1 + scale_x_log10() + scale_y_log10()\nusate$stimato <- fitted(fit)\nusate$residuo <- residuals(fit)\ng2 <- ggplot(usate, aes(x = stimato, y = residuo)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2.2, alpha = 0.85) +\n  labs(title = \"Residui del modello\", subtitle = if (logscala) \"Unità logaritmiche (log10)\" else \"Unità originali\",\n       x = \"Valore stimato\", y = \"Residuo\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\log_{10} y=\\beta_0+\\beta_1\\log_{10} x+\\varepsilon\\\\ y=10^{\\beta_0}\\,x^{\\beta_1}\\,10^{\\varepsilon}\\end{gathered}",
+  "formulaExplanation": "Una legge di potenza y = a x^b diventa una retta nel piano dei logaritmi: la pendenza β₁ è l’esponente b e l’intercetta β₀ è log₁₀ a. L’errore ε, additivo nei logaritmi, agisce come un fattore nelle unità originali, per cui la dispersione della concentrazione dei sedimenti cresce con il suo livello.",
+  "reading": "Nella scala [[p.scala]], con la portata fino a [[p.xmax]] m³/s e le osservazioni influenti [[p.influenti]], la retta usa [[Osservazioni usate]] coppie: la pendenza vale [[Pendenza]] con errore standard [[Errore standard della pendenza]] e R² = [[R quadro]]. Per la portata pari a [[p.x0]] m³/s la previsione è [[Concentrazione prevista [mg/L]]] mg/L, fra [[Limite inferiore al 95%]] e [[Limite superiore al 95%]] mg/L al 95%; il fattore di Duan vale [[Fattore di Duan]]. La previsione estrapola oltre i dati usati: [[Estrapolazione]]."
+}

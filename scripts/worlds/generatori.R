@@ -1,0 +1,71 @@
+# Generatori dei campioni sintetici, uno per modulo ospite. Ogni funzione riceve i parametri dello scenario
+# (scripts/worlds/spec/<modulo>.py, campo gen) e restituisce le colonne nell'ordine dichiarato dallo scenario.
+# Il seme è impostato da genera.R prima della chiamata.
+generatori <- list()
+
+# M07 · Leggi di potenza: y = a x^b moltiplicato per un errore lognormale; x log-uniforme fra xmin e xmax.
+# Opzioni: oltre la soglia 'rottura' l'esponente diventa b2; una frazione 'corte' di osservazioni è ridotta di
+# un fattore 10^U(-ridmax, -ridmin), come le colate limitate dal volume eruttato.
+generatori$M07 <- function(g) {
+  x <- 10^runif(g$n, log10(g$xmin), log10(g$xmax))
+  y <- g$a * x^g$b
+  if (!is.null(g$rottura)) {
+    alto <- x > g$rottura
+    y[alto] <- g$a * g$rottura^g$b * (x[alto] / g$rottura)^g$b2
+  }
+  y <- y * 10^rnorm(g$n, 0, g$sigma)
+  if (!is.null(g$corte)) {
+    k <- sample(g$n, round(g$corte * g$n))
+    y[k] <- y[k] * 10^(-runif(length(k), g$ridmin, g$ridmax))
+  }
+  o <- order(x)
+  data.frame(id = seq_len(g$n), x = signif(x[o], 3), y = signif(y[o], 3))
+}
+
+# T00 · Profili campionati finemente: 201 punti equispaziati fra x0 e x1. 'forma' sceglie la funzione:
+# sezione (profondità e velocità di un alveo), irradianza (giornata con nubi), carbonio (suolo con orizzonte
+# organico), paleoalveo (base di due canali annidati, con spigoli). 'rumore' è l'errore di misura relativo.
+generatori$T00 <- function(g) {
+  x <- seq(g$x0, g$x1, length.out = 201)
+  u <- (x - g$x0) / (g$x1 - g$x0)
+  e <- function() 1 + rnorm(length(x), 0, g$rumore)
+  if (g$forma == 'sezione') {
+    d <- g$hmax * 4 * u * (1 - u) * (1 + 0.18 * sin(2 * pi * u))
+    v <- g$vmax * (d / max(d))^(2 / 3)
+    return(data.frame(x = round(x, 2), d = round(pmax(d * e(), 0), 3), v = round(pmax(v * e(), 0), 3)))
+  }
+  if (g$forma == 'irradianza') {
+    s <- pmax(sin(pi * u), 0)^1.25
+    nubi <- 1 - Reduce(`+`, lapply(seq_along(g$nubi_t), function(i)
+      g$nubi_a[[i]] * exp(-0.5 * ((x - g$nubi_t[[i]]) / g$nubi_w[[i]])^2)))
+    y <- g$picco * s * pmax(nubi, 0.05)
+    return(data.frame(x = round(x, 3), y = round(pmax(y * e(), 0), 1)))
+  }
+  if (g$forma == 'carbonio') {
+    organico <- g$top / (1 + exp((x - g$spessore_o) / 0.6))
+    y <- organico + g$c0 * exp(-x / g$scala) + g$fondo
+    return(data.frame(x = round(x, 2), y = round(y * e(), 2)))
+  }
+  if (g$forma == 'paleoalveo') {
+    canale <- function(a, b, h) ifelse(x > a & x < b, h * (1 - ((2 * x - a - b) / (b - a))^2), 0)
+    y <- canale(g$a1, g$b1, g$h1) + canale(g$a2, g$b2, g$h2)
+    return(data.frame(x = round(x, 2), y = round(y * e(), 3)))
+  }
+  stop('forma sconosciuta')
+}
+
+# M01 · Taratura di uno strumento: standard con valore di riferimento e campioni incogniti, ciascuno letto
+# 'repliche' volte. Lettura = a + b · valore vero + errore normale con deviazione standard s0 + s1 · valore vero.
+generatori$M01 <- function(g) {
+  lettura <- function(v) g$a + g$b * v + rnorm(length(v), 0, g$s0 + g$s1 * v)
+  std <- expand.grid(replica = seq_len(g$repliche), k = seq_along(g$riferimenti))
+  std$v <- unlist(g$riferimenti)[std$k]
+  cmp <- expand.grid(replica = seq_len(g$repliche), k = seq_along(g$campioni))
+  cmp$v <- unlist(g$campioni)[cmp$k]
+  data.frame(
+    tipo = c(rep('standard', nrow(std)), rep('campione', nrow(cmp))),
+    codice = c(unlist(g$nomi_standard)[std$k], unlist(g$nomi_campioni)[cmp$k]),
+    riferimento = c(std$v, rep(NA, nrow(cmp))),
+    replica = c(std$replica, cmp$replica),
+    lettura = round(c(lettura(std$v), lettura(cmp$v)), g$cifre))
+}
