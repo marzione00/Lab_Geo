@@ -36,8 +36,32 @@ test('Every optional world has a reproducible family and a real-data mission of 
   assert.equal(optional, 88);
   assert.equal(families.size, 13);
   assert.equal(levels.size, 5);
-  assert.equal(new Set(projects.map(p => p.level)).size, 5);
-  assert.equal(projects.length, 5);
+  const missions = projects.filter(p => !p.object);
+  assert.equal(new Set(missions.map(p => p.level)).size, 5);
+  assert.equal(missions.length, 5);
+});
+test('Each notable object has a statistical case study on synthetic data from its scene model', () => {
+  const studies = projects.filter(p => p.object);
+  assert.equal(studies.length, 5);
+  for (const p of studies) {
+    assert.equal(p.synthetic, true);
+    assert.equal(p.worldId, null);
+    assert.equal(scope.GeoResearch.forObject(p.object), p);
+    const provenance = JSON.parse(fs.readFileSync('assets/research/' + p.id + '/provenance.json'));
+    assert.equal(provenance.synthetic, true);
+    assert.equal(provenance.generator, 'scripts/objects/casi-studio.mjs');
+    assert.equal(
+      provenance.dataSha256,
+      crypto
+        .createHash('sha256')
+        .update(fs.readFileSync('assets/research/' + p.id + '/data.csv'))
+        .digest('hex'),
+    );
+  }
+  assert.deepEqual(
+    new Set(studies.map(p => p.object)),
+    new Set(['asteroidi', 'binaria', 'pulsar', 'cometa', 'buco-nero']),
+  );
 });
 test('Observed-data manifests, R sources and generated bundles agree', () => {
   const report = JSON.parse(fs.readFileSync('qa/research-r.json'));
@@ -98,7 +122,7 @@ function setup() {
 }
 test('Five missions show R, real-data provenance and formulas; parameter edits keep results explicitly stale', () => {
   const { w, main } = setup();
-  for (const p of projects) {
+  for (const p of projects.filter(p => !p.object)) {
     w.GeoResearch.cleanup();
     w.GeoExplorations.render(main, p.worldId);
     assert(main.querySelector('[data-research="' + p.id + '"]'));

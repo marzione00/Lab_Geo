@@ -1,0 +1,87 @@
+{
+  "id": "oggetto-clio",
+  "worldId": null,
+  "object": "cometa",
+  "synthetic": true,
+  "level": 3,
+  "title": "La legge di attività della cometa Clio",
+  "question": "Con che rapidità la cometa si illumina avvicinandosi alla stella, e che cosa accade alla stima se si includono le osservazioni oltre la distanza di attivazione?",
+  "narrative": [
+    "La luminosità di una cometa attiva dipende dalla distanza dall’osservatore, come per ogni oggetto illuminato, e dalla distanza dalla stella, che controlla la sublimazione dei ghiacci. La legge empirica più usata scrive la magnitudine totale come m = H + 5 log Δ + 2,5 n log r: n vale 2 per un corpo inattivo, che riflette soltanto la luce, ed è spesso fissato a 4 per le comete.",
+    "Le 160 stime sintetiche seguono Clio lungo un passaggio al perielio. Entro 3 UA il generatore usa n = 4, coerente con la scena, in cui l’attività è proporzionale a 1/r²; oltre 3 UA il nucleo è inattivo e riflette la luce con una dipendenza dall’angolo di fase. Le osservazioni sono più dense quando la cometa è attiva e mancano quando nel cielo è troppo vicina alla stella.",
+    "Sottraendo 5 log Δ si ottiene la magnitudine ridotta, lineare in log r: una regressione ne stima la pendenza 2,5 n. La scelta delle osservazioni da includere decide che cosa misura la pendenza."
+  ],
+  "prerequisites": [
+    "M03",
+    "M07"
+  ],
+  "preparation": "Logaritmi, regressione lineare, residui e intervalli di confidenza dei coefficienti.",
+  "steps": [
+    "Stima n con le osservazioni entro 3 UA e leggi l’intervallo al 95%.",
+    "Estendi la soglia a 6,5 UA e confronta n, H e la deviazione standard dei residui.",
+    "Confronta le stime prima e dopo il perielio e la loro incertezza."
+  ],
+  "limitations": [
+    "Orbite della cometa e dell’osservatore complanari; nelle stime reali contano anche l’apertura dello strumento e il metodo di osservazione.",
+    "L’attività del modello è simmetrica rispetto al perielio e si accende bruscamente a 3 UA; le comete reali mostrano spesso asimmetrie e transizioni graduali.",
+    "Una sola legge di potenza per tutto il passaggio è un’approssimazione: n può cambiare lungo l’orbita."
+  ],
+  "sources": [
+    {
+      "label": "Origin and evolution of long-period comets · magnitudine assoluta e indice n (arXiv 1904.00728)",
+      "url": "https://arxiv.org/pdf/1904.00728"
+    },
+    {
+      "label": "The visual lightcurve of comet C/1995 O1 (Hale-Bopp) (arXiv 2008.06761)",
+      "url": "https://arxiv.org/pdf/2008.06761"
+    },
+    {
+      "label": "Secular brightness curves of 272 comets (arXiv 2504.00565)",
+      "url": "https://arxiv.org/pdf/2504.00565"
+    }
+  ],
+  "controls": [
+    {
+      "key": "rmax",
+      "type": "number",
+      "label": "Distanza massima dalla stella [UA]",
+      "value": 3,
+      "min": 2.5,
+      "max": 6.5,
+      "step": 0.1
+    },
+    {
+      "key": "ramo",
+      "type": "select",
+      "label": "Ramo dell’orbita",
+      "value": "entrambi",
+      "options": [
+        {
+          "value": "entrambi",
+          "label": "Prima e dopo il perielio"
+        },
+        {
+          "value": "prima",
+          "label": "Prima del perielio"
+        },
+        {
+          "value": "dopo",
+          "label": "Dopo il perielio"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Magnitudine ridotta a distanza unitaria dall’osservatore;\n# selezione per distanza dalla stella e per ramo dell’orbita.\nobservations$ridotta <- observations$magnitudine - 5 * log10(observations$delta_UA)\nramo <- switch(p$ramo, entrambi = rep(TRUE, nrow(observations)),\n               prima = observations$giorni < 0, dopo = observations$giorni > 0)\ndata <- observations[observations$r_UA <= p$rmax & ramo, ]\nstopifnot(nrow(data) >= 5)\n\n# Legge di attività: la magnitudine ridotta è lineare in log r con pendenza 2,5 n.\nfit <- lm(ridotta ~ log10(r_UA), data = data)\ns <- summary(fit)$coefficients\nn_stima <- s[2, 1] / 2.5\nn_se <- s[2, 2] / 2.5\nestremi <- n_stima + c(-1, 1) * qt(0.975, fit$df.residual) * n_se\ndata$residuo <- residuals(fit)\nmetrics <- metric(\n  \"Osservazioni usate\" = nrow(data),\n  \"Indice di attività n\" = f(n_stima),\n  \"Intervallo al 95% di n\" = paste(trimws(f(estremi[1])), \"-\", trimws(f(estremi[2]))),\n  \"Magnitudine assoluta H\" = f(s[1, 1]),\n  \"Deviazione standard dei residui [mag]\" = f(sigma(fit))\n)\n\n# Magnitudine ridotta contro log r con la retta stimata (asse invertito come nelle curve di luce)\n# e residui nel tempo per le osservazioni usate.\ntutti <- observations\ntutti$usata <- ifelse(tutti$r_UA <= p$rmax & ramo, \"Usata nella stima\", \"Esclusa\")\nretta <- data.frame(r_UA = range(data$r_UA))\nretta$ridotta <- predict(fit, newdata = retta)\ng1 <- ggplot(tutti, aes(x = r_UA, y = ridotta)) +\n  geom_point(aes(colour = usata), size = 1.8, alpha = 0.8) +\n  geom_line(data = retta, colour = col_geo[2], linewidth = 1) +\n  scale_x_log10() + scale_y_reverse() +\n  scale_colour_manual(values = c(\"Usata nella stima\" = col_geo[1], \"Esclusa\" = \"grey65\")) +\n  labs(title = \"Magnitudine ridotta della cometa Clio\",\n       subtitle = paste0(\"Retta stimata: n = \", format(round(n_stima, 2), decimal.mark = \",\")),\n       x = \"Distanza dalla stella r [UA, scala logaritmica]\", y = \"m - 5 log Δ\", colour = NULL)\ng2 <- ggplot(data, aes(x = giorni, y = residuo)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") + geom_point(colour = col_geo[1], size = 1.8) +\n  labs(title = \"Residui della legge di attività\", subtitle = \"Osservazioni usate nella stima\",\n       x = \"Giorni dal perielio\", y = \"Residuo [mag]\")\nplots <- list(g1, g2)\n",
+  "formula": "m-5\\log_{10}\\Delta=H+2{,}5\\,n\\log_{10} r+\\varepsilon",
+  "formulaExplanation": "La magnitudine ridotta a distanza unitaria dall’osservatore è lineare nel logaritmo della distanza r dalla stella: la pendenza divisa per 2,5 è l’indice di attività n, l’intercetta la magnitudine assoluta H."
+}

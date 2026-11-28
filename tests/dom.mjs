@@ -147,6 +147,12 @@ for (const o of w.GeoObjects.objects) {
   assert(d.querySelectorAll('.object-sources li').length >= 3, o.id);
   assert(d.querySelectorAll('[data-option]').length >= 3, o.id);
   assert(d.querySelectorAll('.astro-equations article').length === 3, o.id);
+  // Each scene has a statistical case study on synthetic data from its own model.
+  const study = w.GeoResearch.forObject(o.id);
+  assert(study?.synthetic, o.id);
+  assert(d.querySelector('.object-case [data-research="' + study.id + '"]'), o.id);
+  assert(d.querySelector('.object-case a[href="assets/research/' + study.id + '/project.zip"]'), o.id);
+  assert(!/undefined|NaN/.test(d.querySelector('.object-case').textContent), o.id);
 }
 w.location.hash = '#mappa';
 await until(() => d.querySelectorAll('.galaxy-node').length === w.GeoAstro.systems.length);

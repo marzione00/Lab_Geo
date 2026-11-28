@@ -1,0 +1,87 @@
+{
+  "id": "oggetto-faro",
+  "worldId": null,
+  "object": "pulsar",
+  "synthetic": true,
+  "level": 4,
+  "title": "Cronometrare gli impulsi di Faro",
+  "question": "Quanto rallenta la rotazione di Faro, e i residui della temporizzazione sono soltanto errore di misura?",
+  "narrative": [
+    "Faro ruota 25 volte al secondo, e a ogni giro il suo fascio radio spazza la linea di vista. I radiotelescopi misurano i tempi di arrivo degli impulsi; confrontandoli con un modello della rotazione si ottengono i residui di temporizzazione, le differenze fra tempi osservati e previsti.",
+    "Il campione contiene 90 tempi di arrivo distribuiti in due anni, con il numero di ciascun impulso già assegnato. Il modello della fase è un polinomio del tempo: il termine lineare dà la frequenza di rotazione, quello quadratico la sua diminuzione. Dalla frequenza e dalla sua derivata si ricavano il periodo, la sua derivata, l’età caratteristica P/(2Ṗ) e il campo di dipolo 3,2·10¹⁹ (PṖ)^(1/2) gauss.",
+    "Molte pulsar mostrano irregolarità della rotazione, il rumore di temporizzazione, che si accumulano nella fase. Il generatore lo introduce come una passeggiata casuale della frequenza, e i residui del modello quadratico ne conservano la traccia."
+  ],
+  "prerequisites": [
+    "M07",
+    "M09"
+  ],
+  "preparation": "Regressione polinomiale pesata, residui e loro dipendenza temporale.",
+  "steps": [
+    "Adatta il modello lineare e poi quello quadratico e confronta lo scarto quadratico medio dei residui.",
+    "Ricava periodo, derivata del periodo, età caratteristica e campo di dipolo e confrontali con la scheda della scena.",
+    "Osserva la struttura dei residui del modello quadratico e verifica se il termine cubico la elimina."
+  ],
+  "limitations": [
+    "Tempi di arrivo già riportati al baricentro del sistema e liberi dagli effetti del mezzo interstellare.",
+    "La connessione di fase, cioè l’assegnazione del numero di impulso, è data; nelle osservazioni reali è il passaggio più delicato.",
+    "L’età caratteristica presuppone un frenamento da dipolo magnetico e un periodo iniziale molto più breve di quello attuale."
+  ],
+  "sources": [
+    {
+      "label": "G. Hobbs · Using the pulsar timing software package TEMPO2 (arXiv 1205.6273)",
+      "url": "https://web3.arxiv.org/pdf/1205.6273"
+    },
+    {
+      "label": "Hobbs e colleghi · An analysis of the timing irregularities for 366 pulsars (arXiv 0912.4537)",
+      "url": "https://arxiv.org/pdf/0912.4537"
+    },
+    {
+      "label": "31 Glitches in Twelve Radio Pulsars · età caratteristica e campo di dipolo (arXiv 1806.03977)",
+      "url": "https://arxiv.org/pdf/1806.03977"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Polinomio della fase",
+      "value": "quadratico",
+      "options": [
+        {
+          "value": "lineare",
+          "label": "Lineare: solo frequenza"
+        },
+        {
+          "value": "quadratico",
+          "label": "Quadratico: frequenza e derivata"
+        },
+        {
+          "value": "cubico",
+          "label": "Cubico: anche la derivata seconda"
+        }
+      ]
+    },
+    {
+      "key": "giorni",
+      "type": "number",
+      "label": "Durata delle osservazioni [giorni]",
+      "value": 730,
+      "min": 30,
+      "max": 730,
+      "step": 10
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Selezione delle epoche entro la durata scelta; il tempo è espresso in unità di 10^7 secondi.\nsel <- observations[observations$giorno <= p$giorni, ]\nstopifnot(nrow(sel) >= 6)\nt <- sel$toa_s / 1e7\nw <- 1 / (sel$errore_us * 1e-6)^2\n\n# Modello di fase: numero dell’impulso come polinomio del tempo, pesato con l’inverso della varianza.\ngrado <- c(lineare = 1, quadratico = 2, cubico = 3)[[p$modello]]\nfit <- lm(sel$impulso ~ poly(t, grado, raw = TRUE), weights = w)\nb <- coef(fit)\nnu <- b[[2]] / 1e7\nnudot <- if (grado >= 2) 2 * b[[3]] / 1e14 else 0\nresidui_us <- residuals(fit) / nu * 1e6\n\n# Grandezze fisiche dai parametri di rotazione: periodo, sua derivata,\n# età caratteristica e campo di dipolo magnetico.\nP <- 1 / nu\nPdot <- -nudot / nu^2\nchi2 <- sum((residui_us / sel$errore_us)^2) / (nrow(sel) - grado - 1)\ndata <- data.frame(giorno = sel$giorno, residuo_us = residui_us, errore_us = sel$errore_us)\nmetrics <- metric(\n  \"Tempi di arrivo usati\" = nrow(sel),\n  \"Periodo [ms]\" = format(P * 1e3, digits = 12),\n  \"Derivata del periodo\" = if (grado >= 2) formatC(Pdot, format = \"e\", digits = 3) else \"non stimata\",\n  \"Età caratteristica [anni]\" = if (grado >= 2) f(P / (2 * Pdot) / 3.15576e7) else \"non stimata\",\n  \"Campo di dipolo [G]\" = if (grado >= 2) format(3.2e19 * sqrt(P * Pdot), digits = 3) else \"non stimato\",\n  \"Scarto quadratico medio dei residui [µs]\" = format(sqrt(mean(residui_us^2)), digits = 3),\n  \"Chi quadrato ridotto\" = format(chi2, digits = 3)\n)\n\n# Residui di temporizzazione con le barre d’errore di misura e loro distribuzione normalizzata.\ng1 <- ggplot(data, aes(x = giorno, y = residuo_us)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") +\n  geom_errorbar(aes(ymin = residuo_us - errore_us, ymax = residuo_us + errore_us),\n                colour = col_geo[1], width = 0) +\n  geom_point(colour = col_geo[1], size = 1.8) +\n  labs(title = \"Residui di temporizzazione\", subtitle = paste(\"Modello\", p$modello, \"della fase\"),\n       x = \"Giorno dall’epoca di riferimento\", y = \"Residuo [microsecondi]\")\ng2 <- ggplot(data, aes(x = residuo_us / errore_us)) +\n  geom_histogram(bins = 15, fill = col_geo[1], colour = NA) +\n  labs(title = \"Residui normalizzati\", subtitle = \"Residuo diviso per l’incertezza di misura\",\n       x = \"Residuo / errore\", y = \"Tempi di arrivo\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}N(t)=\\phi_0+\\nu\\,t+\\tfrac12\\,\\dot\\nu\\,t^2\\\\ P=\\frac1\\nu,\\qquad \\dot P=-\\frac{\\dot\\nu}{\\nu^2}\\end{gathered}",
+  "formulaExplanation": "Il numero dell’impulso N è la fase di rotazione contata in giri. I coefficienti si stimano con minimi quadrati pesati dall’inverso della varianza dei tempi di arrivo; i residui in giri si convertono in microsecondi dividendo per la frequenza ν."
+}

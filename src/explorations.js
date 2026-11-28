@@ -3,7 +3,8 @@
   'use strict';
   const key = 'geostat-explorations-v1',
     { html } = root.GeoHTML,
-    n = (v, d = 2) => v.toLocaleString('it-IT', { maximumFractionDigits: d });
+    n = (v, d = 2) => v.toLocaleString('it-IT', { maximumFractionDigits: d }),
+    destinations = () => root.GeoAstro.systems.reduce((k, s) => k + s.planets.filter(p => !p.isTarget).length, 0);
   function resolve(id, variant = 0) {
     const match = /^(T00|M(?:0[1-9]|1[0-9]|2[01]))-([b-f])$/.exec(id || '');
     if (!match) return null;
@@ -33,7 +34,7 @@
       const raw = localStorage.getItem(key);
       if (!raw || raw.length > 500000) return [];
       const data = JSON.parse(raw);
-      if (data.version !== 1 || !Array.isArray(data.entries) || data.entries.length > 68) return [];
+      if (data.version !== 1 || !Array.isArray(data.entries) || data.entries.length > destinations()) return [];
       const out = new Map();
       for (const x of data.entries) {
         const r = clean(x);
@@ -123,7 +124,7 @@
   }
   function journal(main) {
     const entries = records();
-    main.innerHTML = html`<section class="wrap narrative-journal exploration-journal">${root.GeoPaths.tabs('exploration')}<p class="eyebrow">TACCUINO SCIENTIFICO / ESPLORAZIONI FACOLTATIVE</p><h1>I mondi che hai approfondito.</h1><p class="lead">Annotazioni: ${entries.length} su 68 destinazioni complementari.</p><p>Questi risultati appartengono alle esplorazioni e non modificano il percorso del corso. Le annotazioni sono conservate in questo browser; esportale per custodirne una copia.</p><div class="actions"><a class="button secondary" href="#indice">Scegli un sistema →</a><button id="exploration-export" class="button" ${entries.length ? '' : 'disabled'}>Esporta il taccuino delle esplorazioni</button></div><div class="journal-entries">${
+    main.innerHTML = html`<section class="wrap narrative-journal exploration-journal">${root.GeoPaths.tabs('exploration')}<p class="eyebrow">TACCUINO SCIENTIFICO / ESPLORAZIONI FACOLTATIVE</p><h1>I mondi che hai approfondito.</h1><p class="lead">Annotazioni: ${entries.length} su ${destinations()} destinazioni complementari.</p><p>Questi risultati appartengono alle esplorazioni e non modificano il percorso del corso. Le annotazioni sono conservate in questo browser; esportale per custodirne una copia.</p><div class="actions"><a class="button secondary" href="#indice">Scegli un sistema →</a><button id="exploration-export" class="button" ${entries.length ? '' : 'disabled'}>Esporta il taccuino delle esplorazioni</button></div><div class="journal-entries">${
       entries.length
         ? entries.map(e => {
             const { s, p, meta } = resolve(e.id, e.variant);

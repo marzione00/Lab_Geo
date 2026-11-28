@@ -341,6 +341,7 @@
     system: r => window.GeoGalaxy.system(main, r.id, r.variant),
     object: r => {
       window.GeoObjectPages.render(main, r.object);
+      typeset(main);
       const o = window.GeoObjects.byId[r.object];
       document.title = config.title + ' · ' + o.name + ' · ' + o.kind;
       announce(o.kind + ' ' + o.name);
@@ -394,10 +395,10 @@
       await Promise.all([lessonData(r.id), labDetails()]);
       return token === renderId;
     }
-    if (r.type !== 'experiment' && r.type !== 'exploration') return true;
+    if (r.type !== 'experiment' && r.type !== 'exploration' && r.type !== 'object') return true;
     if (!window.GEO_LABS?.detailed && r.type === 'experiment')
       main.innerHTML = html`<p class="loading">Apertura del laboratorio…</p>`;
-    await Promise.all([labDetails(), r.type === 'exploration' ? solutions() : null]);
+    await Promise.all([labDetails(), r.type === 'experiment' ? null : solutions()]);
     return token === renderId;
   }
   async function moduleView(r, token) {

@@ -2,7 +2,7 @@
 suppressPackageStartupMessages(library(jsonlite))
 source('R/lab-common.R')
 files <- list.files('content', '^research-.*[.]json$', full.names=TRUE)
-stopifnot(length(files)==5)
+stopifnot(length(files)==10)
 results <- list(); locale_checks <- list()
 for (file in files) {
   a <- fromJSON(file,simplifyVector=FALSE)

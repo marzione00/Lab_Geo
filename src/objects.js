@@ -74,7 +74,8 @@
     cleanup();
     const o = O.byId[id];
     if (!o) return;
-    const t = C().page(o, { n, sci });
+    const t = C().page(o, { n, sci }),
+      study = root.GeoResearch?.forObject(o.id);
     main.innerHTML = html`<section class="galaxy-home object-home" aria-labelledby="object-title" style="--object-tone:${o.tone}"><div class="galaxy-heading"><div><p class="eyebrow">OGGETTO NOTEVOLE / ${o.kind.toUpperCase()}</p><h1 id="object-title" tabindex="-1">${o.name}<span>.</span></h1><p>${t.lead}</p></div><a class="galaxy-index" href="#indice">← Torna alla galassia</a></div>
    ${switcher(id)}
    <div class="galaxy-navigation system-navigation object-navigation"><div class="system-stage"><div class="object-chart" role="group" aria-label="${o.kind} ${o.name}" data-object="${o.id}">
@@ -87,7 +88,9 @@
     ${controls(o)}</div>
     <aside id="object-detail" class="destination-detail object-detail" aria-labelledby="object-name"><p class="destination-signal"><span></span> ${t.signal}</p><p class="destination-sector">${o.kind}</p><h2 id="object-name">${o.name}</h2><p class="stellar-abstract">${t.abstract}</p>${facts(o)}${t.figure || ''}<p class="instrument-note">${t.note}</p></aside></div>
    <section class="astro-learning object-learning" aria-labelledby="object-learning-title"><div><p class="eyebrow">${t.learningEyebrow}</p><h2 id="object-learning-title">${t.learningTitle}</h2>${t.learningIntro}</div><div class="astro-equations">${t.equations}</div>${t.sections}<details class="astro-method"><summary>Come è costruita la scena</summary>${t.method}</details>${t.course}<div class="object-sources"><h3>Fonti</h3><ul>${t.sources.map(s => html`<li><a href="${s.href}" target="_blank" rel="noopener noreferrer">${s.label}</a></li>`)}</ul></div></section>
+   ${study ? html`<section class="object-case" aria-labelledby="object-case-title"><p class="eyebrow">DALLA SCENA AI DATI</p><h2 id="object-case-title">${study.title}</h2><div id="research-host"></div></section>` : ''}
    <p class="model-note">${t.modelNote}</p></section>`;
+    if (study) root.GeoResearch.mount(main.querySelector('#research-host'), study);
     mountScene(main, o);
   }
   function mountScene(main, o) {

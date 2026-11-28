@@ -1,0 +1,142 @@
+Periodo ed eclisse nella curva di luce di Diade
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Il periodo di una binaria a eclisse si cerca provando molti periodi e misurando, per ciascuno, quanto bene una curva periodica descrive le misure. La soluzione costruisce il periodogramma come una sequenza di regressioni lineari, ripiega la curva di luce sul periodo migliore e ne misura l’eclisse, mostrando come il numero di armoniche decide quale periodo emerge.
+
+
+
+SUGGERIMENTI
+
+1. Conta le colonne della matrice X: con K armoniche sono 2K + 1. Che cosa rappresenta la colonna di uno?
+
+2. Il passo della griglia di frequenze è 1/(10 · durata): perché la risoluzione in frequenza dipende dalla durata totale delle osservazioni?
+
+3. Nella curva ripiegata la fase 0 è scelta al minimo del flusso medio: dove compare la gobba del punto caldo rispetto all’eclisse?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Preparare la griglia di frequenze
+
+Il periodo cercato sta fra 1 e 6 ore, cioè fra 1/6 e 1 ciclo all’ora. Il passo della griglia è un decimo dell’inverso della durata totale: due periodi che differiscono meno di così producono curve ripiegate quasi identiche sull’intero intervallo. tss è la somma dei quadrati degli scarti dalla media, il denominatore della frazione di varianza spiegata.
+
+
+
+# Griglia di frequenze fra 1 e 6 ore di periodo, con passo fine rispetto alla durata delle osservazioni.
+durata <- diff(range(observations$tempo_h))
+freq <- seq(1 / 6, 1, by = 1 / (10 * durata))
+y <- observations$flusso
+tss <- sum((y - mean(y))^2)
+
+
+
+Le osservazioni coprono quattro notti in circa 79 ore, e la griglia contiene 658 frequenze.
+
+
+
+2. Calcolare il periodogramma
+
+Per ogni frequenza di prova il codice costruisce le colonne cos(2πkft) e sin(2πkft) per k da 1 al numero di armoniche, adatta il modello lineare con .lm.fit e calcola la frazione di varianza spiegata, 1 − RSS/TSS. Con una sola armonica il calcolo equivale al periodogramma di Lomb e Scargle; più armoniche permettono di descrivere un’eclisse stretta. Il periodo stimato è quello del massimo.
+
+
+
+# Periodogramma dei minimi quadrati: per ogni periodo una serie di Fourier con p$armoniche armoniche.
+potenza <- vapply(freq, function(fr) {
+  fase <- 2 * pi * fr * observations$tempo_h
+  armoniche <- lapply(seq_len(p$armoniche), function(k) cbind(cos(k * fase), sin(k * fase)))
+  X <- cbind(1, do.call(cbind, armoniche))
+  1 - sum(.lm.fit(X, y)$residuals^2) / tss
+}, numeric(1))
+periodo <- 1 / freq[which.max(potenza)]
+
+
+
+Con 4 armoniche il massimo cade a 3,201 ore e spiega il 59% della varianza; con 8 armoniche il periodo resta lo stesso e la frazione spiegata sale all’87%.
+
+
+
+3. Ripiegare e misurare l’eclisse
+
+La fase è il resto della divisione del tempo per il periodo. Il codice media il flusso in 50 classi di fase, sposta l’origine al centro della classe più debole e ricalcola le medie. La profondità è 1 meno il rapporto fra il minimo e la mediana fuori dall’eclisse; la durata è l’intervallo di fase in cui la media sta sotto la metà della profondità, convertito in minuti.
+
+
+
+# Curva ripiegata sul periodo stimato e media per classi di fase;
+# la fase 0 è il centro della classe con il flusso medio minimo.
+fase <- (observations$tempo_h / periodo) %% 1
+classi <- cut(fase, seq(0, 1, length.out = 51), include.lowest = TRUE)
+media <- tapply(observations$flusso, classi, mean)
+minimo <- seq(0.01, 0.99, by = 0.02)[which.min(media)]
+fase <- ((fase - minimo + 0.5) %% 1) - 0.5
+classi <- cut(fase, seq(-0.5, 0.5, length.out = 51), include.lowest = TRUE)
+media <- tapply(observations$flusso, classi, mean)
+centri <- seq(-0.49, 0.49, by = 0.02)
+fuori <- median(media[abs(centri) > 0.15])
+profondita <- 1 - min(media) / fuori
+sotto <- centri[media < (fuori + min(media)) / 2]
+durata_min <- (max(sotto) - min(sotto) + 0.02) * periodo * 60
+data <- data.frame(fase = centri, flusso_medio = as.numeric(media))
+metrics <- metric(
+  "Misure" = nrow(observations),
+  "Periodo stimato [h]" = f(periodo, 4),
+  "Frazione di varianza spiegata" = f(max(potenza)),
+  "Profondità dell’eclisse" = f(profondita),
+  "Durata dell’eclisse a metà profondità [min]" = f(durata_min)
+)
+
+
+
+L’eclisse ha profondità 0,992 e dura circa 11,5 minuti a metà profondità; le classi di fase sono larghe circa 3,8 minuti, la risoluzione della misura.
+
+
+
+4. Leggere periodogramma e curva ripiegata
+
+Il primo grafico mostra la frazione di varianza spiegata per ogni periodo di prova, con il massimo tratteggiato; i picchi secondari nascono dalle armoniche del periodo vero e dalle lacune fra le notti. Il secondo grafico riporta le misure ripiegate e la loro media per classi di fase.
+
+
+
+# Periodogramma e curva di luce ripiegata con la media per classi di fase.
+g1 <- ggplot(data.frame(periodo = 1 / freq, potenza = potenza), aes(x = periodo, y = potenza)) +
+  geom_line(colour = col_geo[1]) + geom_vline(xintercept = periodo, linetype = 2, colour = col_geo[2]) +
+  labs(title = "Periodogramma dei minimi quadrati",
+       subtitle = paste(p$armoniche, "armoniche per ogni periodo di prova"),
+       x = "Periodo di prova [ore]", y = "Frazione di varianza spiegata")
+g2 <- ggplot(data.frame(fase = fase, flusso = observations$flusso), aes(x = fase, y = flusso)) +
+  geom_point(colour = col_geo[1], alpha = 0.45, size = 1.4) +
+  geom_line(data = data, aes(x = fase, y = flusso_medio), colour = col_geo[2], linewidth = 1) +
+  labs(title = "Curva di luce ripiegata",
+       subtitle = paste0("Periodo di ", format(round(periodo, 4), decimal.mark = ","),
+                         " ore; linea: media per classi di fase"),
+       x = "Fase orbitale (0 = centro dell’eclisse)", y = "Flusso relativo")
+plots <- list(g1, g2)
+
+
+
+Nella curva ripiegata il flusso cresce fra le fasi −0,3 e −0,05, la gobba del punto caldo, e crolla nell’eclisse; dopo l’eclisse il flusso resta circa costante.
+
+
+
+INTERPRETAZIONE
+
+Con 4 armoniche il periodo stimato, 3,201 ore, coincide con il periodo orbitale di 3,2 ore della scena entro la risoluzione della griglia. La curva ripiegata mostra un’eclisse profonda, quasi totale nel modello, e una gobba orbitale prima dell’eclisse, prodotta dal punto caldo che si presenta di fronte all’osservatore in quella fase.
+
+Con una sola armonica il massimo si sposta a 1,599 ore, metà del periodo vero, e spiega soltanto il 23% della varianza. Una sinusoide descrive male un’eclisse stretta: ripiegando su metà periodo due metà dell’orbita si sovrappongono, e la sinusoide trova un compromesso. La scelta del modello del periodogramma fa parte del risultato.
+
+
+
+La dispersione di fase, che misura la varianza delle misure entro classi di fase senza assumere una forma, è adatta a curve con eclissi strette.
+
+Misurando gli istanti di minimo di ogni eclisse e regredendoli sul numero del ciclo si ottiene il periodo con la sua incertezza; i residui di questa regressione rivelano eventuali variazioni del periodo.
+
+
+
+LIMITI E CONTROLLI
+
+Un massimo del periodogramma a una frequenza che differisce di un ciclo al giorno da quella vera può emergere per effetto delle lacune fra le notti: controlla sempre la curva ripiegata.
+
+La frazione di varianza spiegata cresce con il numero di armoniche anche per periodi sbagliati; il confronto fra periodi va fatto con lo stesso modello.

@@ -10,11 +10,12 @@ GeoStat Lab è un’applicazione statica nella quale il browser esegue programmi
 | `materiali/` | Laboratori R e Python, dati e funzioni comuni, compresi i dati delle spedizioni |
 | `scripts/labs/build_catalogue.py` | Definisce algoritmi R, parametri, formalismo e raccordo con le sezioni; genera il catalogo degli esperimenti e gli script autonomi |
 | `content/prose-*.json` | Spiegazioni, simboli e limiti specifici: ogni attività appartiene a un solo file editoriale |
-| `content/research-*.json`, `assets/research/*/provenance.json` | Cinque missioni osservate, codici, campioni congelati e provenienza |
-| `content/solution-guides-research.json` | Guide delle missioni e documenti scaricabili prodotti da `scripts/prepare-solution-documents.mjs` |
+| `content/research-*.json`, `assets/research/*/provenance.json` | Cinque missioni osservate e cinque casi di studio degli oggetti notevoli: codici, campioni congelati e provenienza |
+| `scripts/objects/casi-studio.mjs` | Genera dai modelli delle scene (`src/objects-model.js`) le osservazioni sintetiche dei casi di studio, con semi fissi e provenienza |
+| `content/solution-guides-research.json` | Guide delle missioni e dei casi di studio, documenti scaricabili prodotti da `scripts/prepare-solution-documents.mjs` |
 | `content/course-solutions.json` | Guide P01–P11; `scripts/prepare-course-solutions.R` genera il codice formattato equivalente agli script `R/<id>_figure.R` delle lezioni delle spedizioni |
 | `src/solution-terminal.js` | Unica navigazione dei passaggi dei progetti; incorpora il sorgente senza un secondo navigatore |
-| `scripts/package-research.mjs` | Programmi autonomi e ZIP delle missioni osservate |
+| `scripts/package-research.mjs` | Programmi autonomi e ZIP delle missioni osservate e dei casi di studio |
 | `R/lab-common.R` | Funzioni statistiche e tema grafico condivisi |
 | `scripts/labs/format-code.R` | Formatta il codice R e riallinea `content/experiments.json`, la copia per il collaudo nativo e `R/experiments/` |
 | `scripts/public_materials.py` | Prepara i materiali pubblicabili e i manifesti: rapporti e registri editoriali restano nei sorgenti; lo stesso criterio vale per il download didattico |

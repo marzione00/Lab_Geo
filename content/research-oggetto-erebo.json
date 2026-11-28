@@ -1,0 +1,76 @@
+{
+  "id": "oggetto-erebo",
+  "worldId": null,
+  "object": "buco-nero",
+  "synthetic": true,
+  "level": 5,
+  "title": "La massa di Erebo da un’orbita stellare",
+  "question": "Quanto è precisa la massa di Erebo ricavata dall’orbita di una stella vicina, e quanto pesa l’incertezza sulla distanza?",
+  "narrative": [
+    "La massa di un buco nero si ricava dal moto dei corpi che gli orbitano attorno. Al centro della Via Lattea la stella S2 percorre in 16 anni un’orbita con eccentricità 0,88 e semiasse di 125 millisecondi d’arco attorno a Sagittarius A*, seguita per decenni con l’astrometria e la spettroscopia; dal 2017 lo strumento GRAVITY ne misura la posizione con precisioni fino a 20 microsecondi d’arco.",
+    "Il campione contiene 40 posizioni sintetiche di una stella con un’orbita simile attorno a Erebo, dal 1995 al 2025. La precisione cresce nel tempo: 3 millisecondi d’arco prima del 2002, 0,8 fino al 2016 e 0,1, con due epoche all’anno, dal 2017.",
+    "Il codice stima i sette elementi dell’orbita con i minimi quadrati pesati e ricava la massa dalla terza legge di Keplero, M = a³/P² in unità astronomiche, anni e masse solari. Il semiasse misurato è un angolo: convertirlo in unità astronomiche richiede la distanza, che entra al cubo nella massa."
+  ],
+  "prerequisites": [
+    "M04",
+    "M07"
+  ],
+  "preparation": "Minimi quadrati non lineari, matrice di covarianza dei parametri e propagazione delle incertezze.",
+  "steps": [
+    "Stima l’orbita con tutte le epoche e confronta la massa con il valore della scheda della scena.",
+    "Limita le epoche fino al 2004 e osserva come crescono le incertezze di periodo e semiasse.",
+    "Cambia la distanza e confronta l’errore relativo dovuto all’orbita con quello dovuto a 0,1 kpc di incertezza sulla distanza."
+  ],
+  "limitations": [
+    "Orbita kepleriana: mancano la precessione relativistica del pericentro e il moto proprio del buco nero.",
+    "La distanza è fissata; nelle analisi reali si stima insieme all’orbita usando anche le velocità radiali.",
+    "Gli errori dei parametri vengono dalla curvatura della funzione obiettivo nel minimo, un’approssimazione locale."
+  ],
+  "sources": [
+    {
+      "label": "S2 (star) · Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/S2_(star)"
+    },
+    {
+      "label": "GRAVITY Collaboration (2019) · A geometric distance measurement to the Galactic center black hole",
+      "url": "https://www.aanda.org/10.1051/0004-6361/201935656"
+    },
+    {
+      "label": "Stesso lavoro su arXiv (1904.05721)",
+      "url": "https://arxiv.org/pdf/1904.05721.pdf"
+    }
+  ],
+  "controls": [
+    {
+      "key": "distanza",
+      "type": "number",
+      "label": "Distanza di Erebo [kpc]",
+      "value": 8.2,
+      "min": 7.5,
+      "max": 9,
+      "step": 0.1
+    },
+    {
+      "key": "fine",
+      "type": "number",
+      "label": "Ultimo anno di osservazione",
+      "value": 2026,
+      "min": 2004,
+      "max": 2026,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Epoche fino all’anno scelto; posizioni in millisecondi d’arco rispetto a Erebo.\nsel <- observations[observations$anno <= p$fine, ]\nstopifnot(nrow(sel) >= 8)\n\n# Posizione sul cielo per i sette elementi orbitali (periodo, eccentricità, semiasse,\n# inclinazione, nodo, argomento del pericentro, epoca del pericentro):\n# equazione di Keplero con il metodo di Newton e costanti di Thiele-Innes.\nposizione <- function(el, t) {\n  P <- el[1]; e <- el[2]; a <- el[3]; rad <- el[4:6] * pi / 180\n  M <- 2 * pi * (t - el[7]) / P\n  E <- M\n  for (k in 1:40) E <- E - (E - e * sin(E) - M) / (1 - e * cos(E))\n  X <- cos(E) - e; Y <- sqrt(1 - e^2) * sin(E)\n  ci <- cos(rad[1]); cn <- cos(rad[2]); sn <- sin(rad[2]); cw <- cos(rad[3]); sw <- sin(rad[3])\n  cbind(est = a * ((cw * sn + sw * cn * ci) * X + (-sw * sn + cw * cn * ci) * Y),\n        nord = a * ((cw * cn - sw * sn * ci) * X + (-sw * cn - cw * sn * ci) * Y))\n}\nchi2 <- function(el) {\n  q <- posizione(el, sel$anno)\n  sum(((q[, 1] - sel$est_mas)^2 + (q[, 2] - sel$nord_mas)^2) / sel$errore_mas^2)\n}\n\n# Minimi quadrati pesati con vincoli sui parametri, da valori iniziali approssimati;\n# la covarianza dei parametri viene dall’inversa della curvatura nel minimo.\n# parscale indica la scala di variazione di ciascun parametro: con elementi che si\n# determinano a precisioni diverse di cento volte, l’ottimizzatore ne ha bisogno per arrivare al minimo.\ninizio <- c(15, 0.8, 110, 130, 220, 60, 2002.5)\nbasso <- c(10, 0.5, 50, 90, 150, 0, 2000)\nalto <- c(25, 0.98, 200, 180, 300, 180, 2006)\nscala <- c(0.01, 0.001, 0.1, 0.1, 0.1, 0.1, 0.01)\nfit <- optim(inizio, chi2, method = \"L-BFGS-B\", lower = basso, upper = alto,\n             control = list(maxit = 2000, parscale = scala))\ncov <- solve(optimHess(fit$par, chi2) / 2)\nse <- sqrt(diag(cov))\n\n# Massa dalla terza legge di Keplero: a in UA = a in secondi d’arco per la distanza in parsec.\nD <- p$distanza * 1000\naAU <- fit$par[3] / 1000 * D\nmassa <- aAU^3 / fit$par[1]^2\nrel_orbita <- sqrt(9 * (se[3] / fit$par[3])^2 + 4 * (se[1] / fit$par[1])^2 -\n                     12 * cov[1, 3] / (fit$par[1] * fit$par[3]))\nrel_distanza <- 3 * 0.1 / p$distanza\nelementi <- c(\"periodo_anni\", \"eccentricita\", \"semiasse_mas\", \"inclinazione_gradi\",\n              \"nodo_gradi\", \"pericentro_gradi\", \"anno_pericentro\")\ndata <- data.frame(elemento = elementi, stima = fit$par, errore = se)\nmetrics <- metric(\n  \"Epoche usate\" = nrow(sel),\n  \"Periodo [anni]\" = paste(f(fit$par[1], 5), \"±\", f(se[1], 2)),\n  \"Eccentricità\" = paste(f(fit$par[2], 4), \"±\", f(se[2], 2)),\n  \"Semiasse [mas]\" = paste(f(fit$par[3], 5), \"±\", f(se[3], 2)),\n  \"Massa [milioni di masse solari]\" = f(massa / 1e6, 4),\n  \"Errore relativo dall’orbita\" = f(rel_orbita, 2),\n  \"Errore relativo da 0,1 kpc di distanza\" = f(rel_distanza, 2),\n  \"Chi quadrato ridotto\" = f(fit$value / (2 * nrow(sel) - 7))\n)\n\n# Orbita stimata sul cielo (est verso sinistra, come nelle carte celesti) e residui per epoca.\ncurva <- as.data.frame(posizione(fit$par, seq(fit$par[7], fit$par[7] + fit$par[1], length.out = 400)))\ng1 <- ggplot(sel, aes(x = est_mas, y = nord_mas)) +\n  geom_path(data = curva, aes(x = est, y = nord), colour = col_geo[2]) +\n  geom_point(colour = col_geo[1], size = 2, alpha = 0.75) +\n  annotate(\"point\", x = 0, y = 0, shape = 3, size = 4) +\n  scale_x_reverse(breaks = seq(-100, 100, 50)) + coord_equal() +\n  labs(title = \"Orbita della stella attorno a Erebo\", subtitle = paste(\"Epoche fino al\", p$fine),\n       x = \"Est [mas]\", y = \"Nord [mas]\")\npos <- posizione(fit$par, sel$anno)\nresidui <- data.frame(anno = rep(sel$anno, 2),\n                      residuo = c(sel$est_mas - pos[, 1], sel$nord_mas - pos[, 2]) / rep(sel$errore_mas, 2),\n                      coordinata = rep(c(\"Est\", \"Nord\"), each = nrow(sel)))\ng2 <- ggplot(residui, aes(x = anno, y = residuo, colour = coordinata)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") + geom_point(size = 1.8) +\n  scale_colour_manual(values = col_geo[c(1, 3)]) +\n  labs(title = \"Residui normalizzati\", subtitle = \"Residuo diviso per l’errore di ciascuna coordinata\",\n       x = \"Anno\", y = \"Residuo / errore\", colour = NULL)\nplots <- list(g1, g2)\n",
+  "formula": "M=\\frac{\\left(a_{\\mathrm{mas}}\\,D_{\\mathrm{pc}}/1000\\right)^3}{P^2}",
+  "formulaExplanation": "Il semiasse angolare in millisecondi d’arco per la distanza in parsec, diviso 1000, dà il semiasse in unità astronomiche; con il periodo in anni la terza legge di Keplero dà la massa in masse solari."
+}

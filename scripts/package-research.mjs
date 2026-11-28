@@ -13,13 +13,28 @@ for (const p of projects) {
   if (p.code.trimEnd() !== fs.readFileSync(path + 'source.R', 'utf8').trimEnd()) throw Error('Drift R body: ' + p.id);
   const script = scope.GeoResearch.script(p, Object.fromEntries(p.controls.map(c => [c.key, c.value])));
   fs.writeFileSync(path + p.id + '.R', script);
+  const origin = p.synthetic
+    ? {
+        files:
+          'La copia data.csv è il campione sintetico utilizzato. provenance.json documenta il generatore, i parametri del modello, le unità e i limiti. preview.json riporta l’ambiente R nativo e i parametri iniziali verificati.',
+        nature:
+          'L’oggetto dell’atlante è immaginario; le osservazioni sono generate da scripts/objects/casi-studio.mjs con lo stesso modello fisico che disegna la scena.',
+        terms: 'Dati: generati da GeoStat Lab, stessa licenza dei materiali.',
+      }
+    : {
+        files:
+          'La copia data.csv è il campione effettivamente utilizzato. provenance.json documenta fonti, data di acquisizione, trasformazioni, unità e limiti. I file raw conservano la risposta originale del fornitore. preview.json riporta l’ambiente R nativo e i parametri iniziali verificati.',
+        nature:
+          'Il mondo dell’atlante è immaginario; il dataset contiene osservazioni reali documentate. Il campione non si aggiorna automaticamente.',
+        terms: 'Dati: condizioni del fornitore in provenance.json.',
+      };
   fs.writeFileSync(
     path + 'README.txt',
-    `${p.title}\nGeoStat Lab · Marzio De Corato\n\n1. Estrarre l’intero archivio in una cartella.\n2. Aprire R/RStudio e impostare quella cartella come directory di lavoro.\n3. Installare ggplot2 se necessario: install.packages("ggplot2").\n4. Consultare SOLUZIONE.txt per indizi, spiegazione dei passaggi e interpretazione.\n5. Eseguire ${p.id}.R. Le figure PDF e risultati.csv vengono scritti nella cartella.\n\nLa copia data.csv è il campione effettivamente utilizzato. provenance.json documenta fonti, data di acquisizione, trasformazioni, unità e limiti. I file raw conservano la risposta originale del fornitore. preview.json riporta l’ambiente R nativo e i parametri iniziali verificati.\n\nDomanda: ${p.question}\n\n${p.limitations.join('\n\n')}\n\nIl mondo dell’atlante è immaginario; il dataset contiene osservazioni reali documentate. Il campione non si aggiorna automaticamente.\n\nCodice: PolyForm Noncommercial 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0\nRequired Notice: Copyright 2026 Marzio De Corato (https://github.com/marzione00/Lab_Geo)\nDati: condizioni del fornitore in provenance.json.\n`,
+    `${p.title}\nGeoStat Lab · Marzio De Corato\n\n1. Estrarre l’intero archivio in una cartella.\n2. Aprire R/RStudio e impostare quella cartella come directory di lavoro.\n3. Installare ggplot2 se necessario: install.packages("ggplot2").\n4. Consultare SOLUZIONE.txt per indizi, spiegazione dei passaggi e interpretazione.\n5. Eseguire ${p.id}.R. Le figure PDF e risultati.csv vengono scritti nella cartella.\n\n${origin.files}\n\nDomanda: ${p.question}\n\n${p.limitations.join('\n\n')}\n\n${origin.nature}\n\nCodice: PolyForm Noncommercial 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0\nRequired Notice: Copyright 2026 Marzio De Corato (https://github.com/marzione00/Lab_Geo)\n${origin.terms}\n`,
   );
   execFileSync('python3', [
     '-c',
     `import pathlib,zipfile\np=pathlib.Path(${JSON.stringify(path)})\nwith zipfile.ZipFile(p/'project.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:\n for f in sorted(p.rglob('*')):\n  if f.is_file() and f.name!='project.zip':\n   info=zipfile.ZipInfo(f.relative_to(p).as_posix(),date_time=(2000,1,1,0,0,0))\n   info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16\n   z.writestr(info,f.read_bytes(),compresslevel=9)\n`,
   ]);
 }
-console.log('Packaged ' + projects.length + ' observed-data investigations.');
+console.log('Packaged ' + projects.length + ' investigations.');
