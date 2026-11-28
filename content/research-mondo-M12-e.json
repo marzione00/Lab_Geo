@@ -1,0 +1,101 @@
+{
+  "id": "mondo-M12-e",
+  "worldId": "M12-e",
+  "module": "M12",
+  "synthetic": true,
+  "level": 5,
+  "title": "Tessera e pianure di Aeria e: pendenze e risoluzione del modello del terreno",
+  "question": "La differenza di pendenza fra la tessera e le pianure di Aeria e resta visibile quando il modello del terreno ha celle di 800 m o di 1,6 km?",
+  "narrative": [
+    "Sotto le nubi acide di Aeria e, come su Venere, gli altipiani di tessera sono terreni deformati da creste e solchi incrociati, più chiari al radar e più accidentati delle pianure laviche che li circondano. Su Venere l’altopiano di Alpha Regio, una tessera di circa 1300 × 1500 km, si eleva in media di circa 1 km sulle pianure circostanti.",
+    "Il modello digitale sintetico copre 19,2 km di lato con celle di 200 m. Nel generatore la tessera è un disco rialzato di 900 m con rilievi di deviazione standard 150 m su lunghezze di poche celle, mentre le pianure hanno ondulazioni di 40 m su lunghezze di alcuni chilometri.",
+    "Le pendenze ricavate da un modello del terreno dipendono dalla dimensione delle celle: Q. Wu e colleghi osservarono che le pendenze diminuiscono con regolarità quando il modello viene aggregato a celle più grandi. L’indagine confronta tessera e pianure con celle da 200 m a 1,6 km."
+  ],
+  "prerequisites": [
+    "M11",
+    "M12"
+  ],
+  "preparation": "Matrici e indici di riga e colonna, differenze finite, medie pesate, bootstrap.",
+  "steps": [
+    "Confronta le pendenze medie della tessera e delle pianure con celle di 200 m.",
+    "Aggrega a celle di 800 m nei due ordini e confronta i risultati.",
+    "Ripeti con celle di 1,6 km, aggregando le quote, e osserva l’intervallo della differenza."
+  ],
+  "limitations": [
+    "Modello sintetico: la tessera è un disco isotropo, mentre le tessere reali hanno creste e solchi orientati secondo le direzioni della deformazione.",
+    "Le grandezze derivate dipendono dalla risoluzione: valori calcolati con passi diversi descrivono la superficie a scale diverse.",
+    "Il bootstrap a blocchi presuppone che celle di blocchi diversi siano circa indipendenti; blocchi più piccoli della scala della dipendenza producono intervalli troppo stretti."
+  ],
+  "sources": [
+    {
+      "label": "The Planetary Society · Tessera terrain on Venus",
+      "url": "https://www.planetary.org/articles/02071317-venus-tessera"
+    },
+    {
+      "label": "NASA NTRS · Deformazione delle pianure ai margini di Alpha Regio",
+      "url": "https://ntrs.nasa.gov/api/citations/19930005128/downloads/19930005128.pdf"
+    },
+    {
+      "label": "Wu, Li e Huang 2008 · Attributi topografici e risoluzione dei modelli del terreno",
+      "url": "https://uwaterloo.ca/geospatial-intelligence/sites/default/files/uploads/files/a_study_on_dem-derived_primary_topographic_attributes_for_hydrologic_applications_sensitivity_to_elevation_data_resolution.pdf"
+    },
+    {
+      "label": "Zhang e Montgomery 1994 · Dimensione delle celle dei modelli del terreno, WRR 30",
+      "url": "https://doi.org/10.1029/93WR03553"
+    },
+    {
+      "label": "Künsch 1989 · Bootstrap per osservazioni stazionarie dipendenti, Annals of Statistics 17",
+      "url": "https://doi.org/10.1214/aos/1176347265"
+    }
+  ],
+  "controls": [
+    {
+      "key": "fattore",
+      "type": "number",
+      "label": "Fattore di aggregazione, in celle per lato",
+      "value": 1,
+      "min": 1,
+      "max": 8,
+      "step": 1
+    },
+    {
+      "key": "ordine",
+      "type": "select",
+      "label": "Ordine delle operazioni",
+      "value": "deriva",
+      "options": [
+        {
+          "value": "deriva",
+          "label": "Derivare alla risoluzione originale, poi aggregare"
+        },
+        {
+          "value": "aggrega",
+          "label": "Aggregare la griglia, poi derivare"
+        }
+      ]
+    },
+    {
+      "key": "blocco",
+      "type": "number",
+      "label": "Lato dei blocchi del bootstrap, in celle",
+      "value": 1,
+      "min": 1,
+      "max": 10,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 999 repliche del bootstrap; medie e differenze osservate non dipendono dal seme.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Modello digitale del terreno: una riga per cella, ordinata per riga e colonna della griglia; ogni cella porta la zona e l'area.\no <- observations[order(observations$riga, observations$colonna), ]\nnr <- max(o$riga)\nnc <- max(o$colonna)\nstopifnot(nrow(o) == nr * nc, !anyNA(o[, c(\"quota\")]))\nmatrice <- function(v) matrix(v, nr, nc, byrow = TRUE)\nbase <- lapply(o[, c(\"quota\"), drop = FALSE], matrice)\narea <- matrice(o$area)\nzona <- matrice(o$zona)\n\n# Pendenza in gradi dalle differenze centrate della quota; le celle del margine restano senza valore.\nderiva <- function(base, passo) {\n  Q <- base$quota\n  gx <- gy <- matrix(NA, nrow(Q), ncol(Q))\n  gx[, 2:(ncol(Q) - 1)] <- (Q[, 3:ncol(Q)] - Q[, 1:(ncol(Q) - 2)]) / (2 * passo)\n  gy[2:(nrow(Q) - 1), ] <- (Q[1:(nrow(Q) - 2), ] - Q[3:nrow(Q), ]) / (2 * passo)\n  atan(sqrt(gx^2 + gy^2)) * 180 / pi\n}\n\n# Aggregazione a blocchi di k x k celle: media pesata con l'area per le grandezze, somma per l'area, zona\n# più frequente per l'appartenenza. Le righe e le colonne che avanzano al margine vengono scartate.\nk <- p$fattore\nr <- (nr %/% k) * k\ns <- (nc %/% k) * k\nir <- (row(area)[1:r, 1:s] - 1) %/% k + 1\nic <- (col(area)[1:r, 1:s] - 1) %/% k + 1\nblocco <- function(M, w = area) {\n  M <- M[1:r, 1:s]\n  w <- w[1:r, 1:s]\n  ok <- !is.na(M)\n  den <- tapply(ifelse(ok, w, 0), list(ir, ic), sum)\n  out <- tapply(ifelse(ok, M * w, 0), list(ir, ic), sum) / den\n  out[den == 0] <- NA\n  unname(out)\n}\nzona_k <- unname(tapply(zona[1:r, 1:s], list(ir, ic), function(z) names(which.max(table(z)))))\narea_k <- unname(tapply(area[1:r, 1:s], list(ir, ic), sum))\nuno <- area * 0 + 1\nx_k <- blocco(matrice(o$x), uno)\ny_k <- blocco(matrice(o$y), uno)\nV <- if (p$ordine == \"deriva\") blocco(deriva(base, 200)) else deriva(lapply(base, blocco), 200 * k)\n\n# Sintesi per zona con medie pesate per l'area. Il bootstrap estrae con reinserimento blocchi di\n# p$blocco x p$blocco celle della griglia analizzata: con blocchi di una cella tratta le celle come\n# indipendenti, con blocchi più grandi conserva la dipendenza fra celle vicine.\ntab <- data.frame(x = as.vector(x_k), y = as.vector(y_k), v = as.vector(V), zona = as.vector(zona_k),\n                  area = as.vector(area_k), id = paste((row(V) - 1) %/% p$blocco, (col(V) - 1) %/% p$blocco))\ntab <- tab[!is.na(tab$v), ]\ntab$id <- as.integer(factor(tab$id))\nnb <- max(tab$id)\nsomma <- function(x, z) {\n  sel <- tab$zona == z\n  tapply(x[sel], factor(tab$id[sel], levels = seq_len(nb)), sum, default = 0)\n}\npesata <- function(z) sum(somma(tab$v * tab$area, z)) / sum(somma(tab$area, z))\nsvA <- somma(tab$v * tab$area, \"tessera\")\nsaA <- somma(tab$area, \"tessera\")\nsvB <- somma(tab$v * tab$area, \"pianure\")\nsaB <- somma(tab$area, \"pianure\")\nboot <- replicate(999, {\n  b <- sample(nb, nb, replace = TRUE)\n  sum(svA[b]) / sum(saA[b]) - sum(svB[b]) / sum(saB[b])\n})\nboot <- boot[is.finite(boot)]\nci <- quantile(boot, c(0.025, 0.975), names = FALSE)\nmetrics <- metric(\n  \"Celle analizzate\" = nrow(tab),\n  \"Lato della cella [m]\" = f(200 * k),\n  \"Media in tessera [°]\" = f(pesata(\"tessera\")),\n  \"Media in pianure [°]\" = f(pesata(\"pianure\")),\n  \"Differenza tessera meno pianure [°]\" = f(pesata(\"tessera\") - pesata(\"pianure\")),\n  \"Limite inferiore al 95%\" = f(ci[1]),\n  \"Limite superiore al 95%\" = f(ci[2]),\n  \"Blocchi del bootstrap\" = nb,\n  \"Media pesata per l’area [°]\" = f(sum(tab$v * tab$area) / sum(tab$area)),\n  \"Media semplice delle celle [°]\" = f(mean(tab$v)),\n  \"Area oltre 10° [%]\" = f(100 * sum(tab$area[tab$v > 10]) / sum(tab$area))\n)\ndata <- data.frame(x = tab$x, y = tab$y, zona = tab$zona, area = tab$area, valore = signif(tab$v, 4))\n\n# Carta della grandezza derivata con i confini fra le zone, tracciati fra celle vicine di zona diversa;\n# distribuzione per zona pesata con l'area; distribuzione bootstrap della differenza fra le due zone.\nhx <- if (ncol(V) > 1) abs(x_k[1, 2] - x_k[1, 1]) else 1\nhy <- if (nrow(V) > 1) abs(y_k[2, 1] - y_k[1, 1]) else 1\nlato <- which(zona_k[, -ncol(V), drop = FALSE] != zona_k[, -1, drop = FALSE], arr.ind = TRUE)\nsotto <- which(zona_k[-nrow(V), , drop = FALSE] != zona_k[-1, , drop = FALSE], arr.ind = TRUE)\nbordi <- rbind(\n  data.frame(x = x_k[lato] + hx / 2, xend = x_k[lato] + hx / 2,\n             y = y_k[lato] - hy / 2, yend = y_k[lato] + hy / 2),\n  data.frame(x = x_k[sotto] - hx / 2, xend = x_k[sotto] + hx / 2,\n             y = y_k[sotto] - hy / 2, yend = y_k[sotto] - hy / 2))\ng1 <- ggplot(tab, aes(x, y, fill = v)) + geom_raster() +\n  geom_segment(data = bordi, aes(x = x, y = y, xend = xend, yend = yend), colour = \"white\", linewidth = 0.5,\n               inherit.aes = FALSE) +\n  scale_fill_gradientn(colours = c(\"#153F56\", \"#298C9C\", \"#B8CDB2\", \"#F1D889\", \"#AD542F\"), name = NULL) +\n  labs(title = \"Pendenza fra tessera e pianure\",\n       subtitle = paste0(\"Cella di \", 200 * k, \" m · \",\n                         if (p$ordine == \"deriva\") \"derivata poi aggregata\" else \"aggregata poi derivata\"),\n       x = \"Est [m]\", y = \"Nord [m]\") +\n  theme(legend.position = \"right\", legend.key.height = unit(1.4, \"cm\"))\ng2 <- ggplot(tab, aes(v, colour = zona, weight = area / ave(area, zona, FUN = sum))) +\n  geom_density(linewidth = 1, bw = 1.2 * bw.nrd0(tab$v)) + scale_colour_manual(values = col_geo) +\n  labs(title = \"Distribuzione per zona\", subtitle = \"Densità pesata con l’area delle celle\",\n       x = \"Pendenza [°]\", y = \"Densità\")\ng3 <- ggplot(data.frame(d = boot), aes(d)) + geom_histogram(bins = 30, fill = col_geo[1], colour = \"#F5F6F3\") +\n  geom_vline(xintercept = ci, colour = col_geo[2], linetype = \"dashed\") +\n  labs(title = \"Bootstrap della differenza fra le zone\",\n       subtitle = paste(\"Blocchi di\", p$blocco, \"×\", p$blocco, \"celle ·\", nb, \"blocchi\"),\n       x = \"tessera meno pianure [°]\", y = \"Repliche\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\bar v_Z=\\dfrac{\\sum_{i\\in Z}a_i\\,v_i}{\\sum_{i\\in Z}a_i}\\\\ \\theta=\\arctan\\sqrt{\\left(\\dfrac{\\partial z}{\\partial x}\\right)^{2}+\\left(\\dfrac{\\partial z}{\\partial y}\\right)^{2}},\\qquad N=\\dfrac{B_1-B_2}{B_1+B_2}\\end{gathered}",
+  "formulaExplanation": "La media di una zona Z pesa ogni cella con la sua area a_i. La pendenza θ deriva dal gradiente della quota, stimato con differenze centrate; l’indice normalizzato N confronta due bande B₁ e B₂ sulla stessa cella. Pendenza e indice sono funzioni non lineari dei valori delle celle: calcolarli prima o dopo l’aggregazione a celle più grandi produce in generale risultati diversi.",
+  "reading": "Con celle di [[Lato della cella [m]]] m l’analisi usa [[Celle analizzate]] celle. La media pesata per l’area vale [[Media in tessera [°]]] in tessera e [[Media in pianure [°]]] in pianure, in gradi; la differenza, [[Differenza tessera meno pianure [°]]], ha intervallo bootstrap al 95% da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]], con [[Blocchi del bootstrap]] blocchi di [[p.blocco]] celle di lato. Su tutta l’area la media pesata vale [[Media pesata per l’area [°]]] e la media semplice delle celle [[Media semplice delle celle [°]]]; l’area oltre 10° è il [[Area oltre 10° [%]]]% del totale."
+}

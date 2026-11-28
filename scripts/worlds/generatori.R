@@ -250,3 +250,43 @@ generatori$M11 <- function(g) {
   if (g$scala == 'log') v <- exp(v)
   data.frame(sito = sprintf('%s%03d', g$prefisso, seq_along(x)), x = x, y = y, valore = signif(v, g$cifre))
 }
+
+# M12 · Griglie raster di nr righe e nc colonne, scritte riga per riga. 'tipo' = dem: quota = livello + pendenza
+# regionale + somma, per ogni zona, di un campo gaussiano lisciato con nucleo di deviazione standard L celle e
+# ampiezza A, attivo nella zona con una transizione graduale; le zone sono una banda verticale ('bordo') oppure
+# un disco centrale ('raggio'), con un rialzo 'rialzo' del disco. 'tipo' = bande: griglia latitudine-longitudine;
+# riflettanza nel continuo e nella banda del metano con zone chiare e bande scure alternate in latitudine e una
+# foschia polare oltre 'polo' gradi; area della cella proporzionale al coseno della latitudine.
+generatori$M12 <- function(g) {
+  liscia <- function(nr, nc, L) {
+    z <- matrix(rnorm(nr * nc), nr, nc)
+    kr <- exp(-0.5 * (pmin(0:(nr - 1), nr - 0:(nr - 1)) / L)^2)
+    kc <- exp(-0.5 * (pmin(0:(nc - 1), nc - 0:(nc - 1)) / L)^2)
+    s <- Re(fft(fft(z) * fft(outer(kr, kc)), inverse = TRUE))
+    (s - mean(s)) / sd(s)
+  }
+  if (g$tipo == 'dem') {
+    nr <- g$nr; nc <- g$nc
+    r <- row(matrix(0, nr, nc)); c <- col(matrix(0, nr, nc))
+    peso <- if (!is.null(g$raggio)) 1 / (1 + exp((sqrt((r - nr / 2)^2 + (c - nc / 2)^2) - g$raggio) / 2)) else
+      1 / (1 + exp(-(c - g$bordo) / 2))
+    q <- g$livello + g$pendenza_reg * (c - 1) * g$passo +
+      (1 - peso) * g$A[[1]] * liscia(nr, nc, g$L[[1]]) + peso * (g$A[[2]] * liscia(nr, nc, g$L[[2]]) + g$rialzo)
+    zona <- ifelse(peso > 0.5, g$zone[[2]], g$zone[[1]])
+    return(data.frame(riga = as.vector(t(r)), colonna = as.vector(t(c)), x = round((as.vector(t(c)) - 0.5) * g$passo, 1),
+                      y = round((nr - as.vector(t(r)) + 0.5) * g$passo, 1), zona = as.vector(t(zona)),
+                      area = g$passo^2, quota = round(as.vector(t(q)), 1)))
+  }
+  lat <- seq(g$lat_max, -g$lat_max, by = -g$passo)
+  lon <- seq(0, 360 - g$passo, by = g$passo)
+  nr <- length(lat); nc <- length(lon)
+  L <- matrix(lat, nr, nc)
+  chiara <- sin(2 * pi * L / g$periodo) > 0
+  polare <- abs(L) > g$polo
+  cont <- g$cont[[1]] + g$cont[[2]] * chiara + 0.03 * liscia(nr, nc, 2)
+  met <- g$met[[1]] + g$met[[2]] * chiara + g$met[[3]] * polare + 0.015 * liscia(nr, nc, 2)
+  zona <- ifelse(polare, g$zone[[3]], ifelse(chiara, g$zone[[1]], g$zone[[2]]))
+  data.frame(riga = rep(seq_len(nr), each = nc), colonna = rep(seq_len(nc), nr), x = rep(lon, nr), y = rep(lat, each = nc),
+             zona = as.vector(t(zona)), area = round(rep(cos(lat * pi / 180), each = nc), 4),
+             continuo = round(as.vector(t(cont)), 4), metano = round(as.vector(t(met)), 4))
+}

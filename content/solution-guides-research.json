@@ -2152,5 +2152,167 @@
       "Con campioni raggruppati l’esclusione di un sito alla volta lascia nella stima i vicini dello stesso gruppo e rende ottimistica la validazione.",
       "Oltre metà della distanza massima le classi del semivariogramma si basano su coppie di siti di margine e diventano instabili."
     ]
+  },
+  "mondo-M12-b": {
+    "introduction": "Un raster è una griglia di celle con valori, posizione e area. La soluzione ricava una grandezza derivata, sceglie se calcolarla prima o dopo l’aggregazione a celle più grandi, la riassume per zona con medie pesate per l’area e stima l’incertezza della differenza fra due zone con un bootstrap che ricampiona blocchi di celle vicine.",
+    "hints": [
+      "La media delle pendenze di quattro celle coincide con la pendenza calcolata sulla media delle loro quote?",
+      "Diecimila celle di un raster equivalgono a diecimila osservazioni indipendenti?",
+      "In una griglia in latitudine e longitudine, una cella vicina al polo copre la stessa area di una cella all’equatore?"
+    ],
+    "stages": [
+      {
+        "title": "Ricostruire le matrici della griglia",
+        "blocks": [0],
+        "explanation": "Il codice ordina le celle per riga e colonna, verifica che la griglia sia completa e senza valori mancanti e costruisce con matrix le matrici delle grandezze, dell’area e della zona. byrow = TRUE rispetta l’ordine di scrittura della tabella, una riga della griglia dopo l’altra.",
+        "observe": "La griglia iniziale contiene 8836 celle con un valore derivato."
+      },
+      {
+        "title": "Definire la grandezza derivata",
+        "blocks": [1],
+        "explanation": "La funzione deriva calcola le derivate della quota lungo le colonne e lungo le righe con differenze centrate, divise per due passi, e trasforma la norma del gradiente in un angolo in gradi; le celle del margine, prive di uno dei due vicini, restano senza valore. Il passo della griglia entra nel calcolo, per cui una griglia aggregata richiede il passo moltiplicato per il fattore di aggregazione.",
+        "observe": "Alla risoluzione di 30 m la pendenza media vale 20,5° su tutta l’area."
+      },
+      {
+        "title": "Aggregare la griglia",
+        "blocks": [2],
+        "explanation": "blocco raggruppa le celle in quadrati di k × k e ne calcola la media pesata con l’area, ignorando i valori mancanti; l’area dei blocchi è la somma delle aree e la zona è quella più frequente. Con l’ordine deriva la grandezza derivata viene calcolata alla risoluzione originale e poi mediata; con l’ordine aggrega vengono mediate le grandezze di base e la derivata si calcola sulla griglia aggregata.",
+        "observe": "Con fattore 1 i due ordini coincidono e la cella conserva il lato originale, 30 m."
+      },
+      {
+        "title": "Riassumere per zona e stimare l’incertezza",
+        "blocks": [3],
+        "explanation": "Il codice raccoglie le celle con un valore in una tabella, assegna ogni cella a un blocco di p$blocco × p$blocco celle e precalcola per ogni blocco le somme pesate di ciascuna zona. Ogni replica del bootstrap estrae i blocchi con reinserimento e ricalcola la differenza fra le medie pesate delle due zone; i quantili 2,5% e 97,5% delle 999 repliche danno l’intervallo.",
+        "observe": "Con blocchi di una cella la differenza ha intervallo da 9,6 a 10,4."
+      },
+      {
+        "title": "Rappresentare carta, distribuzioni e bootstrap",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la grandezza derivata sulla griglia analizzata e traccia i confini fra celle vicine di zona diversa. Il secondo confronta le distribuzioni delle zone con densità pesate dall’area. Il terzo mostra le repliche bootstrap della differenza con i limiti dell’intervallo al 95%.",
+        "observe": "La carta mostra pendenze più alte a est del contatto, segnato dalla linea bianca; la distribuzione del granito è spostata verso valori maggiori, e con blocchi di una cella l’istogramma bootstrap è stretto attorno alla differenza osservata."
+      }
+    ],
+    "interpretation": [
+      "Alla risoluzione di 30 m la pendenza media vale 25,5° sul granito e 15,5° sugli scisti; il 12,8% dell’area supera 35°, oltre la pendenza modale di circa 32° al di sopra della quale Clarke e Burbank osservarono l’innesco della maggior parte delle frane. Il bootstrap cella per cella dà per la differenza un intervallo da 9,6 a 10,4°; con blocchi di 10 celle, cioè 300 m di lato, l’intervallo si allarga da 6,95 a 13,2°, perché i versanti si estendono su centinaia di metri e le celle contengono molta meno informazione indipendente del loro numero.",
+      "Con celle di 120 m la media delle pendenze calcolate a 30 m resta 25,7° sul granito, mentre la pendenza calcolata sulle quote aggregate scende a 22°, e l’area oltre 35° passa dal 12,8% al 5,58%. La pendenza dipende dal passo a cui si calcola, come mostrarono W. Zhang e D. R. Montgomery confrontando modelli del terreno con celle di dimensioni diverse."
+    ],
+    "alternatives": [
+      "Il pacchetto terra gestisce raster e proiezioni e calcola pendenza ed esposizione con l’algoritmo di Horn, che usa le otto celle vicine.",
+      "Un modello di regressione con errori spazialmente correlati confronta le zone stimando esplicitamente la dipendenza fra le celle.",
+      "Il lato dei blocchi del bootstrap si può scegliere dal range del semivariogramma della grandezza derivata, come nel capitolo M11."
+    ],
+    "pitfalls": [
+      "Confrontare grandezze derivate da griglie con passi diversi attribuisce alla superficie una differenza dovuta alla risoluzione.",
+      "Il bootstrap cella per cella tratta come indipendenti celle correlate e restringe l’intervallo della differenza fra zone.",
+      "La media semplice delle celle di una griglia geografica attribuisce alle alte latitudini un peso maggiore della loro area."
+    ]
+  },
+  "mondo-M12-e": {
+    "introduction": "Un raster è una griglia di celle con valori, posizione e area. La soluzione ricava una grandezza derivata, sceglie se calcolarla prima o dopo l’aggregazione a celle più grandi, la riassume per zona con medie pesate per l’area e stima l’incertezza della differenza fra due zone con un bootstrap che ricampiona blocchi di celle vicine.",
+    "hints": [
+      "La media delle pendenze di quattro celle coincide con la pendenza calcolata sulla media delle loro quote?",
+      "Diecimila celle di un raster equivalgono a diecimila osservazioni indipendenti?",
+      "In una griglia in latitudine e longitudine, una cella vicina al polo copre la stessa area di una cella all’equatore?"
+    ],
+    "stages": [
+      {
+        "title": "Ricostruire le matrici della griglia",
+        "blocks": [0],
+        "explanation": "Il codice ordina le celle per riga e colonna, verifica che la griglia sia completa e senza valori mancanti e costruisce con matrix le matrici delle grandezze, dell’area e della zona. byrow = TRUE rispetta l’ordine di scrittura della tabella, una riga della griglia dopo l’altra.",
+        "observe": "La griglia iniziale contiene 8836 celle con un valore derivato."
+      },
+      {
+        "title": "Definire la grandezza derivata",
+        "blocks": [1],
+        "explanation": "La funzione deriva calcola le derivate della quota lungo le colonne e lungo le righe con differenze centrate, divise per due passi, e trasforma la norma del gradiente in un angolo in gradi; le celle del margine, prive di uno dei due vicini, restano senza valore. Il passo della griglia entra nel calcolo, per cui una griglia aggregata richiede il passo moltiplicato per il fattore di aggregazione.",
+        "observe": "Con celle di 200 m la pendenza media vale 7,31° su tutta l’area."
+      },
+      {
+        "title": "Aggregare la griglia",
+        "blocks": [2],
+        "explanation": "blocco raggruppa le celle in quadrati di k × k e ne calcola la media pesata con l’area, ignorando i valori mancanti; l’area dei blocchi è la somma delle aree e la zona è quella più frequente. Con l’ordine deriva la grandezza derivata viene calcolata alla risoluzione originale e poi mediata; con l’ordine aggrega vengono mediate le grandezze di base e la derivata si calcola sulla griglia aggregata.",
+        "observe": "Con fattore 1 i due ordini coincidono e la cella conserva il lato originale, 200 m."
+      },
+      {
+        "title": "Riassumere per zona e stimare l’incertezza",
+        "blocks": [3],
+        "explanation": "Il codice raccoglie le celle con un valore in una tabella, assegna ogni cella a un blocco di p$blocco × p$blocco celle e precalcola per ogni blocco le somme pesate di ciascuna zona. Ogni replica del bootstrap estrae i blocchi con reinserimento e ricalcola la differenza fra le medie pesate delle due zone; i quantili 2,5% e 97,5% delle 999 repliche danno l’intervallo.",
+        "observe": "Con blocchi di una cella la differenza ha intervallo da 12,2 a 12,9."
+      },
+      {
+        "title": "Rappresentare carta, distribuzioni e bootstrap",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la grandezza derivata sulla griglia analizzata e traccia i confini fra celle vicine di zona diversa. Il secondo confronta le distribuzioni delle zone con densità pesate dall’area. Il terzo mostra le repliche bootstrap della differenza con i limiti dell’intervallo al 95%.",
+        "observe": "La carta mostra il disco della tessera con pendenze elevate e un anello ripido sul margine del rialzo; la distribuzione delle pianure si concentra sotto 5°, quella della tessera si estende oltre 30°."
+      }
+    ],
+    "interpretation": [
+      "Con celle di 200 m la tessera ha pendenza media 16,6° e le pianure 4,07°, con una differenza di 12,5°; con blocchi di 5 celle l’intervallo bootstrap va da 11,3 a 13,7°. Aggregando le quote a celle di 800 m la pendenza della tessera scende a 11,8°, mentre la media delle pendenze calcolate a 200 m resta 16,4°: le creste della tessera, larghe poche centinaia di metri, scompaiono dentro le celle aggregate.",
+      "Con celle di 1,6 km la differenza si riduce a 2,13°, con intervallo bootstrap da −0,223 a 4,53°, e le pianure appaiono più ripide, 6,31°, perché le loro celle comprendono il bordo del rialzo. Un modello del terreno con celle più grandi delle forme della tessera la rende indistinguibile dalle pianure."
+    ],
+    "alternatives": [
+      "Il pacchetto terra gestisce raster e proiezioni e calcola pendenza ed esposizione con l’algoritmo di Horn, che usa le otto celle vicine.",
+      "Un modello di regressione con errori spazialmente correlati confronta le zone stimando esplicitamente la dipendenza fra le celle.",
+      "Il lato dei blocchi del bootstrap si può scegliere dal range del semivariogramma della grandezza derivata, come nel capitolo M11."
+    ],
+    "pitfalls": [
+      "Confrontare grandezze derivate da griglie con passi diversi attribuisce alla superficie una differenza dovuta alla risoluzione.",
+      "Il bootstrap cella per cella tratta come indipendenti celle correlate e restringe l’intervallo della differenza fra zone.",
+      "La media semplice delle celle di una griglia geografica attribuisce alle alte latitudini un peso maggiore della loro area."
+    ]
+  },
+  "mondo-M12-f": {
+    "introduction": "Un raster è una griglia di celle con valori, posizione e area. La soluzione ricava una grandezza derivata, sceglie se calcolarla prima o dopo l’aggregazione a celle più grandi, la riassume per zona con medie pesate per l’area e stima l’incertezza della differenza fra due zone con un bootstrap che ricampiona blocchi di celle vicine.",
+    "hints": [
+      "La media delle pendenze di quattro celle coincide con la pendenza calcolata sulla media delle loro quote?",
+      "Diecimila celle di un raster equivalgono a diecimila osservazioni indipendenti?",
+      "In una griglia in latitudine e longitudine, una cella vicina al polo copre la stessa area di una cella all’equatore?"
+    ],
+    "stages": [
+      {
+        "title": "Ricostruire le matrici della griglia",
+        "blocks": [0],
+        "explanation": "Il codice ordina le celle per riga e colonna, verifica che la griglia sia completa e senza valori mancanti e costruisce con matrix le matrici delle grandezze, dell’area e della zona. byrow = TRUE rispetta l’ordine di scrittura della tabella, una riga della griglia dopo l’altra.",
+        "observe": "La griglia iniziale contiene 6360 celle con un valore derivato."
+      },
+      {
+        "title": "Definire la grandezza derivata",
+        "blocks": [1],
+        "explanation": "La funzione deriva calcola l’indice normalizzato fra la riflettanza nella banda del metano e quella nel continuo, che vale −1 quando il metano assorbe tutta la luce e 0 quando le due bande coincidono; un denominatore minore di 0,05 renderebbe l’indice instabile e lascia la cella senza valore. Il passo della griglia entra nel calcolo, per cui una griglia aggregata richiede il passo moltiplicato per il fattore di aggregazione.",
+        "observe": "L’indice medio pesato per l’area vale −0,757."
+      },
+      {
+        "title": "Aggregare la griglia",
+        "blocks": [2],
+        "explanation": "blocco raggruppa le celle in quadrati di k × k e ne calcola la media pesata con l’area, ignorando i valori mancanti; l’area dei blocchi è la somma delle aree e la zona è quella più frequente. Con l’ordine deriva la grandezza derivata viene calcolata alla risoluzione originale e poi mediata; con l’ordine aggrega vengono mediate le grandezze di base e la derivata si calcola sulla griglia aggregata.",
+        "observe": "Con fattore 1 i due ordini coincidono e la cella conserva il lato originale, 3°."
+      },
+      {
+        "title": "Riassumere per zona e stimare l’incertezza",
+        "blocks": [3],
+        "explanation": "Il codice raccoglie le celle con un valore in una tabella, assegna ogni cella a un blocco di p$blocco × p$blocco celle e precalcola per ogni blocco le somme pesate di ciascuna zona. Ogni replica del bootstrap estrae i blocchi con reinserimento e ricalcola la differenza fra le medie pesate delle due zone; i quantili 2,5% e 97,5% delle 999 repliche danno l’intervallo.",
+        "observe": "Con blocchi di una cella la differenza ha intervallo da 0,044 a 0,0496."
+      },
+      {
+        "title": "Rappresentare carta, distribuzioni e bootstrap",
+        "blocks": [4],
+        "explanation": "Il primo grafico riporta la grandezza derivata sulla griglia analizzata e traccia i confini fra celle vicine di zona diversa. Il secondo confronta le distribuzioni delle zone con densità pesate dall’area. Il terzo mostra le repliche bootstrap della differenza con i limiti dell’intervallo al 95%.",
+        "observe": "Nella carta le fasce alternate appaiono come strisce orizzontali e le due calotte oltre 60° hanno l’indice più alto; la distribuzione della regione polare è separata da quelle di zone e bande, che si sovrappongono in parte."
+      }
+    ],
+    "interpretation": [
+      "L’indice medio vale −0,756 nelle zone chiare e −0,802 nelle bande scure: la differenza, 0,0468, è piccola rispetto alla variabilità entro ciascuna fascia, e con blocchi di 15° l’intervallo bootstrap va da 0,0398 a 0,0541. La regione polare, con l’indice più alto per la foschia, pesa sul risultato globale: la media semplice delle celle vale −0,732 e quella pesata per l’area −0,757, perché la griglia contiene tante celle per grado di latitudine vicino ai poli quante all’equatore, con un’area minore.",
+      "Con celle di 9° la differenza fra zone e bande scende a 0,0215 aggregando le riflettanze e a 0,0228 aggregando l’indice: celle larghe quasi quanto le fasce mescolano zone e bande, e la loro appartenenza viene decisa dalla maggioranza delle celle originali."
+    ],
+    "alternatives": [
+      "Il pacchetto terra gestisce raster e proiezioni e calcola pendenza ed esposizione con l’algoritmo di Horn, che usa le otto celle vicine.",
+      "Un modello di regressione con errori spazialmente correlati confronta le zone stimando esplicitamente la dipendenza fra le celle.",
+      "Il lato dei blocchi del bootstrap si può scegliere dal range del semivariogramma della grandezza derivata, come nel capitolo M11."
+    ],
+    "pitfalls": [
+      "Confrontare grandezze derivate da griglie con passi diversi attribuisce alla superficie una differenza dovuta alla risoluzione.",
+      "Il bootstrap cella per cella tratta come indipendenti celle correlate e restringe l’intervallo della differenza fra zone.",
+      "La media semplice delle celle di una griglia geografica attribuisce alle alte latitudini un peso maggiore della loro area."
+    ]
   }
 }

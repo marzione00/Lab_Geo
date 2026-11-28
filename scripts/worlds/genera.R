@@ -12,7 +12,7 @@ for (wid in names(scenari)) {
   s <- scenari[[wid]]
   set.seed(s$seed)
   d <- generatori[[s$module]](s$gen)
-  stopifnot(is.data.frame(d), ncol(d) == length(s$columns), nrow(d) > 20, nrow(d) < 10000)
+  stopifnot(is.data.frame(d), ncol(d) == length(s$columns), nrow(d) > 20, nrow(d) <= 10000)
   names(d) <- names(s$columns)
   dir <- file.path('assets/research', paste0('mondo-', wid))
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
