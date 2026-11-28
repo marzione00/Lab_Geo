@@ -116,7 +116,7 @@ MODULE = dict(
         dict(label='Telford, Heegaard e Birks 2004 · All age-depth models are wrong: but how badly?', url='https://doi.org/10.1016/j.quascirev.2003.11.003'),
         dict(label='Blaauw e colleghi 2018 · Double the dates and go for Bayes', url='https://research-portal.st-andrews.ac.uk/en/publications/double-the-dates-and-go-for-bayes-impacts-of-model-choice-dating-/'),
     ],
-    reading='Con [[Ancore usate]] ancore e il modello [[p.modello]] viene accettato il [[Simulazioni accettate [%]]]% delle simulazioni. A [[p.profondita]] {{up}} l’età mediana è [[Età mediana alla profondità scelta [anni]]] anni, con intervallo al 95% da [[Limite inferiore al 95% [anni]]] a [[Limite superiore al 95% [anni]]] anni; estrapolazione: [[Estrapolazione]]. L’intervallo fra {{d1}} e {{d2}} {{up}} dura [[Durata dell’intervallo [anni]]] anni, con ampiezza al 95% di [[Ampiezza al 95% della durata [anni]]] anni, contro [[Ampiezza al 95% con estremi indipendenti [anni]]] anni con estremi indipendenti. Lo scarto normalizzato medio delle ancore vale [[Scarto normalizzato medio delle ancore]].',
+    reading='Con [[Ancore usate]] ancore e il modello [[p.modello]], simulazioni accettate: [[Simulazioni accettate [%]]]%. A [[p.profondita]] {{up}} l’età mediana è [[Età mediana alla profondità scelta [anni]]] anni, con intervallo al 95% da [[Limite inferiore al 95% [anni]]] a [[Limite superiore al 95% [anni]]] anni; estrapolazione: [[Estrapolazione]]. L’intervallo fra {{d1}} e {{d2}} {{up}} dura [[Durata dell’intervallo [anni]]] anni, con ampiezza al 95% di [[Ampiezza al 95% della durata [anni]]] anni, contro [[Ampiezza al 95% con estremi indipendenti [anni]]] anni con estremi indipendenti. Lo scarto normalizzato medio delle ancore vale [[Scarto normalizzato medio delle ancore]].',
     variants=[],
     seed_help='Il seme determina le 2000 simulazioni delle età delle ancore.',
     guide=dict(
@@ -132,7 +132,7 @@ MODULE = dict(
                  observe='Con i parametri iniziali il modello usa [[v0|Ancore usate]] ancore.'),
             dict(title='Costruire il modello e simulare le ancore', blocks=[1],
                  explanation='prolunga interpola linearmente e, oltre le ancore estreme, prosegue con i segmenti terminali. Con la regressione, lm.wfit stima la retta pesata con 1/sd². La matrice E contiene 2000 estrazioni delle età delle ancore; con l’interpolazione si conservano soltanto quelle con età crescenti. Per ogni simulazione eta_a calcola le età di tutte le profondità richieste.',
-                 observe='Viene accettato il [[v0|Simulazioni accettate [%]]]% delle simulazioni.'),
+                 observe='Simulazioni accettate con i parametri iniziali: [[v0|Simulazioni accettate [%]]]%.'),
             dict(title='Riassumere età, durate e accordo', blocks=[2],
                  explanation='I quantili delle simulazioni danno l’età mediana e l’intervallo al 95% della profondità scelta. La durata dell’intervallo si calcola come differenza delle età entro la stessa simulazione; rimescolando con sample le età dell’estremo superiore si ottiene la durata con estremi indipendenti. Lo scarto normalizzato misura in deviazioni standard la distanza fra le ancore e il modello mediano.',
                  observe='L’intervallo fra {{d1}} e {{d2}} {{up}} dura [[v0|Durata dell’intervallo [anni]]] anni.'),

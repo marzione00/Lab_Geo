@@ -142,7 +142,7 @@ MODULE = dict(
         dict(label='Rousseeuw 1987 · Silhouettes, J. Comput. Appl. Math. 20', url='https://doi.org/10.1016/0377-0427(87)90125-7'),
         dict(label='Hubert e Arabie 1985 · Comparing partitions, J. Classification 2', url='https://doi.org/10.1007/BF01908075'),
     ],
-    reading='L’analisi usa [[Campioni]] campioni e [[Variabili usate]] variabili, preparate come [[Trasformazione]]. La prima componente spiega il [[Varianza di PC1 [%]]]% della varianza e la variabile con il peso maggiore è [[Variabile principale di PC1]]; con la seconda la quota sale al [[Varianza di PC1 e PC2 [%]]]%. Il raggruppamento con [[Metodo di raggruppamento]] in [[p.k]] gruppi produce gruppi di [[Numerosità dei gruppi]] campioni, con silhouette media [[Silhouette media]] e indice di Rand corretto [[Indice di Rand corretto]] rispetto alle classi {{classi_del}}.',
+    reading='L’analisi usa [[Campioni]] campioni e [[Variabili usate]] variabili, preparate come [[Trasformazione]]. La variabile con il peso maggiore nella prima componente è [[Variabile principale di PC1]]; varianza spiegata dalla prima componente: [[Varianza di PC1 [%]]]%, dalle prime due: [[Varianza di PC1 e PC2 [%]]]%. Il raggruppamento con [[Metodo di raggruppamento]] in [[p.k]] gruppi produce gruppi di [[Numerosità dei gruppi]] campioni, con silhouette media [[Silhouette media]] e indice di Rand corretto [[Indice di Rand corretto]] rispetto alle classi {{classi_del}}.',
     variants=[dict(variabili='ridotte'), dict(trasformazione='originali')],
     seed_help='Il seme fissa le partenze casuali di k-medie; le componenti principali e il legame di Ward non dipendono dal seme.',
     guide=dict(

@@ -321,3 +321,103 @@ generatori$M14 <- function(g) {
   x <- if (g$xi == 0) g$mu - g$s * log(y) else g$mu + g$s / g$xi * (y^(-g$xi) - 1)
   data.frame(anno = g$inizio + seq_len(g$anni) - 1, massimo = round(x / g$arrotonda) * g$arrotonda)
 }
+
+# M15 · Riproducibilità: due gruppi di campioni con misure lognormali, giudizio di qualità, valori anomali,
+# righe ripetute (rianalisi dei campioni sopra una soglia) e righe fuori dominio. Le colonne di misura
+# dipendono dal tipo: rapporto fra due gas, pH, concentrazione semplice, massa e volume.
+generatori$M15 <- function(g) {
+  parti <- lapply(seq_along(g$gruppi), function(j) {
+    n <- g$n[[j]]
+    v <- exp(rnorm(n, g$meanlog[[j]], g$sdlog[[j]]))
+    q <- ifelse(runif(n) < g$dubbie[[j]], "dubbia", "buona")
+    v[q == "dubbia"] <- v[q == "dubbia"] * g$distorsione
+    if (g$anomali[[j]] > 0) {
+      i <- sample(n, g$anomali[[j]])
+      v[i] <- v[i] * g$fattore
+    }
+    data.frame(id = sprintf("%s%03d", g$prefissi[[j]], seq_len(n)), gruppo = g$gruppi[[j]], qualita = q, valore = v)
+  })
+  d <- do.call(rbind, parti)
+  d$ordine <- seq_len(nrow(d))
+  cand <- which(d$valore > g$soglia & d$gruppo %in% unlist(g$ripetuti))
+  r <- cand[runif(length(cand)) < g$prob]
+  rip <- d[r, ]
+  rip$valore <- rip$valore * exp(rnorm(nrow(rip), 0, g$rumore))
+  rip$ordine <- r + 0.5
+  d <- rbind(d, rip)
+  d <- d[order(d$ordine), ]
+  N <- nrow(d)
+  bad <- sample(which(!duplicated(d$id)), g$invalidi)
+  out <- d[c("id", "gruppo", "qualita")]
+  if (g$tipo == "rapporto") {
+    so2 <- exp(rnorm(N, log(g$so2), 0.35))
+    so2[d$qualita == "dubbia"] <- so2[d$qualita == "dubbia"] * g$diluizione
+    so2 <- round(so2, 2)
+    co2 <- round(d$valore * so2, 1)
+    so2[bad] <- 0
+    out$co2 <- co2
+    out$so2 <- so2
+  } else if (g$tipo == "ph") {
+    ph <- round(6 - log10(d$valore), 2)
+    ph[bad] <- 0
+    out$ph <- ph
+  } else if (g$tipo == "semplice") {
+    x <- round(d$valore, g$cifre)
+    x[bad] <- -1
+    out$valore <- x
+  } else {
+    volume <- round(rnorm(N, g$volume, g$volume / 300), 1)
+    massa <- round(d$valore * volume, 1)
+    volume[bad] <- 0
+    out$massa <- massa
+    out$volume <- volume
+  }
+  rownames(out) <- NULL
+  out
+}
+
+# M16 · Classificazione: siti in un quadrato di lato L km divisi in blocchi; variabili esplicative come campi
+# lisci (somme di rilievi gaussiani) più rumore; classe da un modello logistico con un termine spaziale latente.
+generatori$M16 <- function(g) {
+  n <- g$n
+  x <- runif(n, 0, g$lato)
+  y <- runif(n, 0, g$lato)
+  campo <- function(nb, scala) {
+    cx <- runif(nb, -0.2, 1.2) * g$lato
+    cy <- runif(nb, -0.2, 1.2) * g$lato
+    a <- rnorm(nb)
+    z <- rowSums(sapply(seq_len(nb), function(i) a[i] * exp(-((x - cx[i])^2 + (y - cy[i])^2) / (2 * scala^2))))
+    (z - mean(z)) / sd(z)
+  }
+  Z <- sapply(seq_along(g$variabili), function(j) {
+    z <- sqrt(1 - g$rumore[[j]]) * campo(g$rilievi, g$scala[[j]]) + sqrt(g$rumore[[j]]) * rnorm(n)
+    z / sd(z)
+  })
+  latente <- campo(g$rilievi, g$scala_latente)
+  eta <- g$b0 + drop(Z %*% unlist(g$b)) + g$latente * latente
+  classe <- ifelse(runif(n) < plogis(eta), g$classi[[2]], g$classi[[1]])
+  out <- data.frame(sito = sprintf("%s%03d", g$prefisso, seq_len(n)), x_km = round(x, 2), y_km = round(y, 2),
+                    blocco = 1 + floor(x / (g$lato / g$blocchi)) + g$blocchi * floor(y / (g$lato / g$blocchi)),
+                    classe = classe)
+  for (j in seq_along(g$variabili)) out[[g$variabili[[j]]]] <- round(g$media[[j]] + g$sd[[j]] * Z[, j], g$cifre[[j]])
+  out
+}
+
+# M17 · Composizioni: per ogni gruppo log-composizioni normali con un fattore comune (carichi per parte),
+# chiusura al totale dichiarato con una variazione lognormale facoltativa, arrotondamento e valori sotto il
+# limite di rivelabilità scritti come −limite.
+generatori$M17 <- function(g) {
+  D <- length(g$parti)
+  parti <- lapply(seq_along(g$gruppi), function(j) {
+    n <- g$n[[j]]
+    f <- rnorm(n)
+    L <- sapply(seq_len(D), function(k) g$medie[[j]][[k]] + g$carichi[[k]] * f + g$sdlog[[k]] * rnorm(n))
+    X <- exp(L)
+    X <- g$totale * exp(rnorm(n, 0, g$tot_sd)) * X / rowSums(X)
+    X <- round(X, g$cifre)
+    for (k in seq_len(D)) if (g$limiti[[k]] > 0) X[X[, k] < g$limiti[[k]], k] <- -g$limiti[[k]]
+    out <- data.frame(campione = sprintf("%s%03d", g$prefissi[[j]], seq_len(n)), gruppo = g$gruppi[[j]])
+    cbind(out, setNames(as.data.frame(X), unlist(g$parti)))
+  })
+  do.call(rbind, parti)
+}

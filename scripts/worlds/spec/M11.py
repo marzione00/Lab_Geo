@@ -125,7 +125,7 @@ MODULE = dict(
         dict(label='Roberts e colleghi 2017 · Validazione incrociata per dati con struttura spaziale, Ecography 40', url='https://doi.org/10.1111/ecog.02881'),
         dict(label='R · documentazione di optim', url='https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optim.html'),
     ],
-    reading='Con [[p.k]] vicini l’indice di Moran vale [[Indice di Moran]], con p = [[p del test di permutazione]] su 499 permutazioni. Con la tendenza [[p.tendenza]] il semivariogramma ha pepita [[Pepita [{{u2}}]]] {{u2}}, pari al [[Quota della pepita [%]]]% della soglia, e range pratico [[Range pratico [{{ul}}]]] {{ul}}. Nella validazione con [[Gruppi di validazione]] gruppi, IDW con esponente [[p.potenza]] ha RMSE [[RMSE di IDW [{{u}}]]] {{u}} contro [[RMSE della media [{{u}}]]] {{u}} della media dei siti rimasti, con rapporto [[Rapporto fra i due RMSE]].',
+    reading='Con [[p.k]] vicini l’indice di Moran vale [[Indice di Moran]], con p = [[p del test di permutazione]] su 499 permutazioni. Con la tendenza [[p.tendenza]] il semivariogramma ha pepita [[Pepita [{{u2}}]]] {{u2}} (quota sulla soglia: [[Quota della pepita [%]]]%) e range pratico [[Range pratico [{{ul}}]]] {{ul}}. Nella validazione con [[Gruppi di validazione]] gruppi, IDW con esponente [[p.potenza]] ha RMSE [[RMSE di IDW [{{u}}]]] {{u}} contro [[RMSE della media [{{u}}]]] {{u}} della media dei siti rimasti, con rapporto [[Rapporto fra i due RMSE]].',
     variants=[],
     seed_help='Il seme determina le 499 permutazioni del test di Moran; gli altri risultati non dipendono dal seme.',
     guide=dict(

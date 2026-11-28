@@ -1,0 +1,150 @@
+{
+  "id": "mondo-M15-c",
+  "worldId": "M15-c",
+  "module": "M15",
+  "synthetic": true,
+  "level": 5,
+  "title": "L’acidità delle piogge di Lumen c dopo la chiusura di una fonderia",
+  "question": "Le piogge di Lumen c sono diventate meno acide dopo la chiusura della fonderia, e quanto dipende la risposta dallo stimatore e dal trattamento degli episodi estremi?",
+  "narrative": [
+    "Un collettore di sola deposizione umida raccoglie la pioggia a valle di una fonderia di solfuri di Lumen c, chiusa a metà del periodo di misura. Per ogni campione il laboratorio misura il pH, e la concentrazione di ioni idrogeno, in µmol/L, vale 10 elevato a 6 − pH. Una relazione precedente, ottenuta dalla media dei pH, riportava per il periodo successivo alla chiusura un rapporto di 0,66 rispetto al precedente.",
+    "Il manuale del programma GAW dell’Organizzazione meteorologica mondiale usa il bilancio fra cationi e anioni come criterio di qualità dei campioni di pioggia; nell’archivio i campioni che lo violano sono segnalati come dubbi. I campioni con pH inferiore a 4 sono stati rianalizzati per conferma, e la seconda analisi compare come riga aggiuntiva.",
+    "Nel generatore la concentrazione tipica scende da 40 a 25 µmol/L, mentre quattro episodi successivi alla chiusura, dovuti a nebbie acide portate dal vento da un vulcano, sono venti volte più acidi. La media aritmetica degli ioni idrogeno e la media dei pH, che corrisponde alla media geometrica, rispondono in modo diverso a questi episodi. L’indagine verifica se il segno della variazione resta lo stesso nei 36 universi."
+  ],
+  "prerequisites": [
+    "M07",
+    "M15"
+  ],
+  "preparation": "Funzioni con controlli di validità, filtri e aggregazioni di tabelle, bootstrap, uso del seme.",
+  "steps": [
+    "Leggi il rapporto con la media aritmetica e la quota di universi con rapporto maggiore di 1.",
+    "Passa alla media geometrica e verifica la compatibilità con il valore della relazione.",
+    "Escludi gli anomali e confronta il rapporto con quello ottenuto conservandoli."
+  ],
+  "limitations": [
+    "Campione sintetico: i campioni hanno peso uguale, mentre le sintesi della chimica delle precipitazioni usano di solito medie pesate sul volume di pioggia.",
+    "Le 36 combinazioni coprono soltanto le scelte elencate: la definizione dei gruppi, la soglia degli anomali e il dominio del contratto restano fissi e la curva non ne mostra l’effetto.",
+    "Il bootstrap tratta come indipendenti le righe di ciascun gruppo: conservando le righe ripetute dello stesso campione l’intervallo risulta troppo stretto.",
+    "La compatibilità con il valore archiviato indica quali universi lo riproducono numericamente e lascia aperta la scelta dell’universo appropriato, che dipende dalla domanda scientifica."
+  ],
+  "sources": [
+    {
+      "label": "WMO GAW Report 160 · Manual for the GAW Precipitation Chemistry Programme, 2004",
+      "url": "https://apps.dtic.mil/sti/pdfs/ADA442512.pdf"
+    },
+    {
+      "label": "Steegen e colleghi 2016 · Increasing transparency through a multiverse analysis, Perspectives on Psychological Science 11",
+      "url": "https://doi.org/10.1177/1745691616658637"
+    },
+    {
+      "label": "Simonsohn, Simmons e Nelson 2020 · Specification curve analysis, Nature Human Behaviour 4",
+      "url": "https://doi.org/10.1038/s41562-020-0912-z"
+    }
+  ],
+  "controls": [
+    {
+      "key": "ripetute",
+      "type": "select",
+      "label": "Righe ripetute dello stesso campione",
+      "value": "tutte",
+      "options": [
+        {
+          "value": "tutte",
+          "label": "Tutte le righe"
+        },
+        {
+          "value": "prima",
+          "label": "Prima riga di ogni campione"
+        },
+        {
+          "value": "media",
+          "label": "Media delle righe di ogni campione"
+        }
+      ]
+    },
+    {
+      "key": "anomali",
+      "type": "select",
+      "label": "Valori anomali",
+      "value": "conservati",
+      "options": [
+        {
+          "value": "conservati",
+          "label": "Conservati"
+        },
+        {
+          "value": "esclusi",
+          "label": "Esclusi oltre 3,5 MAD sul logaritmo"
+        }
+      ]
+    },
+    {
+      "key": "qualita",
+      "type": "select",
+      "label": "Qualità delle misure",
+      "value": "tutte",
+      "options": [
+        {
+          "value": "tutte",
+          "label": "Tutte le misure"
+        },
+        {
+          "value": "buone",
+          "label": "Misure di qualità buona"
+        }
+      ]
+    },
+    {
+      "key": "stimatore",
+      "type": "select",
+      "label": "Stimatore di ciascun gruppo",
+      "value": "media",
+      "options": [
+        {
+          "value": "media",
+          "label": "Media aritmetica"
+        },
+        {
+          "value": "mediana",
+          "label": "Mediana"
+        },
+        {
+          "value": "geometrica",
+          "label": "Media geometrica"
+        }
+      ]
+    },
+    {
+      "key": "repliche",
+      "type": "number",
+      "label": "Repliche bootstrap per seme",
+      "value": 200,
+      "min": 200,
+      "max": 2000,
+      "step": 100
+    },
+    {
+      "key": "tolleranza",
+      "type": "number",
+      "label": "Tolleranza relativa per il valore archiviato [%]",
+      "value": 1,
+      "min": 0.1,
+      "max": 10,
+      "step": 0.1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme è il primo dei 20 semi consecutivi con cui si ripete il bootstrap.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Campioni di pioggia: ogni riga è una misura con identificativo del campione, gruppo e giudizio di qualità.\n# Il contratto conserva le righe nel dominio fisico, con pH compreso fra 2 e 9, e calcola la concentrazione di ioni idrogeno in µmol/L.\nd <- observations\nstopifnot(all(c(\"id\", \"gruppo\", \"qualita\") %in% names(d)), all(d$gruppo %in% c(\"prima\", \"dopo\")),\n          all(d$qualita %in% c(\"buona\", \"dubbia\")))\nvalido <- with(d, ph > 2 & ph < 9)\nvalido[is.na(valido)] <- FALSE\nd <- d[valido, ]\nd$valore <- with(d, 10^(6 - ph))\nstopifnot(all(is.finite(d$valore)), all(d$valore > 0))\n\n# Ogni universo combina quattro scelte: righe ripetute dello stesso campione, valori anomali, qualità e\n# stimatore. La stima è il rapporto fra lo stimatore del gruppo dopo e quello del gruppo prima; un universo\n# è compatibile con il valore archiviato se ne dista meno della tolleranza relativa.\nprepara <- function(d, ripetute, anomali, qualita) {\n  if (qualita == \"buone\") d <- d[d$qualita == \"buona\", ]\n  if (ripetute == \"prima\") d <- d[!duplicated(d$id), ]\n  if (ripetute == \"media\") d <- aggregate(valore ~ id + gruppo, data = d, FUN = mean)\n  if (anomali == \"esclusi\") {\n    z <- ave(log(d$valore), d$gruppo, FUN = function(v) (v - median(v)) / mad(v))\n    d <- d[abs(z) <= 3.5, ]\n  }\n  d\n}\nstima <- function(v, s) switch(s, media = mean(v), mediana = median(v), geometrica = exp(mean(log(v))))\nrapporto <- function(d, s) stima(d$valore[d$gruppo == \"dopo\"], s) / stima(d$valore[d$gruppo == \"prima\"], s)\nU <- expand.grid(ripetute = c(\"tutte\", \"prima\", \"media\"), anomali = c(\"conservati\", \"esclusi\"),\n                 qualita = c(\"tutte\", \"buone\"), stimatore = c(\"media\", \"mediana\", \"geometrica\"),\n                 stringsAsFactors = FALSE)\nU$rapporto <- mapply(function(r, a, q, s) rapporto(prepara(d, r, a, q), s),\n                     U$ripetute, U$anomali, U$qualita, U$stimatore)\narchiviato <- 0.66\nU$compatibile <- abs(U$rapporto / archiviato - 1) <= p$tolleranza / 100\nk <- which(U$ripetute == p$ripetute & U$anomali == p$anomali & U$qualita == p$qualita &\n             U$stimatore == p$stimatore)\n\n# Bootstrap entro i gruppi nell'universo scelto, ripetuto con 20 semi consecutivi a partire da p$seed:\n# la dispersione dei limiti fra i semi misura quanto il risultato dipende dal seme con p$repliche repliche.\nx <- prepara(d, p$ripetute, p$anomali, p$qualita)\na <- x$valore[x$gruppo == \"prima\"]\nb <- x$valore[x$gruppo == \"dopo\"]\nmediane <- function(M) {\n  S <- matrix(M[order(row(M), M)], nrow(M), byrow = TRUE)\n  (S[, (ncol(M) + 1) %/% 2] + S[, ncol(M) %/% 2 + 1]) / 2\n}\nrighe <- function(M) switch(p$stimatore, media = rowMeans(M), mediana = mediane(M),\n                            geometrica = exp(rowMeans(log(M))))\nlimiti <- function(seme) {\n  set.seed(seme)\n  ra <- righe(matrix(sample(a, p$repliche * length(a), TRUE), p$repliche))\n  rb <- righe(matrix(sample(b, p$repliche * length(b), TRUE), p$repliche))\n  quantile(rb / ra, c(0.025, 0.975), names = FALSE)\n}\nL <- t(sapply(p$seed + 0:19, limiti))\nmetrics <- metric(\n  \"Righe ricevute\" = nrow(observations),\n  \"Righe fuori dominio\" = sum(!valido),\n  \"Campioni con più righe\" = sum(table(d$id) > 1),\n  \"Valori usati nel gruppo prima\" = length(a),\n  \"Valori usati nel gruppo dopo\" = length(b),\n  \"Rapporto dopo/prima nell’universo scelto\" = f(U$rapporto[k]),\n  \"Universi esaminati\" = nrow(U),\n  \"Rapporto minimo fra gli universi\" = f(min(U$rapporto)),\n  \"Rapporto massimo fra gli universi\" = f(max(U$rapporto)),\n  \"Universi con rapporto maggiore di 1 [%]\" = f(100 * mean(U$rapporto > 1)),\n  \"Universi compatibili con il valore archiviato\" = sum(U$compatibile),\n  \"Universo scelto compatibile\" = if (U$compatibile[k]) \"sì\" else \"no\",\n  \"Limite inferiore al 95%\" = f(L[1, 1]),\n  \"Limite superiore al 95%\" = f(L[1, 2]),\n  \"Deviazione standard del limite inferiore fra 20 semi\" = f(sd(L[, 1]), 2),\n  \"Deviazione standard del limite superiore fra 20 semi\" = f(sd(L[, 2]), 2)\n)\ndata <- transform(U, rapporto = round(rapporto, 4))\n\n# Curva delle specificazioni con il valore archiviato; pannello delle scelte di ogni universo nello stesso\n# ordine; limiti dell'intervallo bootstrap ottenuti con 20 semi diversi.\nU$ordine <- rank(U$rapporto, ties.method = \"first\")\nU$stato <- ifelse(seq_len(nrow(U)) == k, \"Universo scelto\",\n                  ifelse(U$compatibile, \"Compatibile con l’archivio\", \"Altro universo\"))\ng1 <- ggplot(U, aes(ordine, rapporto, colour = stato)) +\n  geom_hline(yintercept = 1, colour = \"grey60\") +\n  geom_hline(yintercept = archiviato, linetype = \"dashed\", colour = col_geo[2]) +\n  geom_point(size = 2.4) +\n  scale_colour_manual(values = c(\"Altro universo\" = \"grey60\", \"Compatibile con l’archivio\" = col_geo[2],\n                                 \"Universo scelto\" = \"#122D3B\")) +\n  labs(title = \"Curva delle specificazioni\",\n       subtitle = \"36 universi in ordine di rapporto · tratteggio: valore archiviato\",\n       x = \"Universo\", y = \"Rapporto dopo/prima\", colour = NULL)\nvoci <- c(ripetute = \"Righe ripetute\", anomali = \"Anomali\", qualita = \"Qualità\", stimatore = \"Stimatore\")\nscelte <- do.call(rbind, lapply(names(voci), function(v)\n  data.frame(ordine = U$ordine, voce = paste0(voci[[v]], \": \", U[[v]]), scelto = seq_len(nrow(U)) == k)))\nscelte$voce <- factor(scelte$voce, levels = rev(unique(scelte$voce)))\ng2 <- ggplot(scelte, aes(ordine, voce, colour = scelto)) + geom_point(shape = 15, size = 2.2) +\n  scale_colour_manual(values = c(\"FALSE\" = \"grey60\", \"TRUE\" = \"#122D3B\"), guide = \"none\") +\n  labs(title = \"Scelte di ogni universo\",\n       subtitle = \"Stesso ordine della curva · in scuro l’universo scelto\", x = \"Universo\", y = NULL)\nsemi <- data.frame(seme = rep(p$seed + 0:19, 2), limite = c(L[, 1], L[, 2]),\n                   tipo = rep(c(\"Inferiore\", \"Superiore\"), each = 20))\ng3 <- ggplot(semi, aes(seme, limite, colour = tipo)) +\n  geom_hline(yintercept = U$rapporto[k], colour = \"grey50\") + geom_point(size = 2) +\n  scale_colour_manual(values = col_geo[1:2]) +\n  labs(title = \"Limiti al 95% con 20 semi\",\n       subtitle = paste(p$repliche, \"repliche per seme · linea: rapporto stimato\"),\n       x = \"Seme\", y = \"Rapporto dopo/prima\", colour = \"Limite\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}R_u=\\dfrac{S_u\\!\\left(x_B^{(u)}\\right)}{S_u\\!\\left(x_A^{(u)}\\right)},\\qquad u=1,\\dots,36,\\qquad S_u\\in\\{\\text{media},\\ \\text{mediana},\\ \\text{media geometrica}\\}\\\\ \\left|\\dfrac{R_u}{R_{\\mathrm{arch}}}-1\\right|\\le\\tau,\\qquad z_i=\\dfrac{\\ln x_i-\\operatorname{med}(\\ln x)}{\\operatorname{MAD}(\\ln x)},\\quad |z_i|>3{,}5\\ \\Rightarrow\\ \\text{anomalo}\\end{gathered}",
+  "formulaExplanation": "Ogni universo u fissa una combinazione di scelte sui dati, cioè trattamento delle righe ripetute, dei valori anomali e della qualità, e uno stimatore S. R_u è il rapporto fra lo stimatore del gruppo B e quello del gruppo A, calcolato sui dati x^(u) dell’universo. Un universo è compatibile con il valore archiviato R_arch se lo scarto relativo non supera la tolleranza τ. Un valore è anomalo quando il suo logaritmo dista dalla mediana del gruppo più di 3,5 volte la deviazione assoluta mediana, che R scala per renderla confrontabile con una deviazione standard di dati normali.",
+  "reading": "Il contratto scarta [[Righe fuori dominio]] righe su [[Righe ricevute]], e [[Campioni con più righe]] campioni compaiono più volte. Nell’universo scelto il rapporto dopo/prima vale [[Rapporto dopo/prima nell’universo scelto]], con [[Valori usati nel gruppo prima]] valori nel gruppo prima e [[Valori usati nel gruppo dopo]] nel gruppo dopo; fra i [[Universi esaminati]] universi il rapporto va da [[Rapporto minimo fra gli universi]] a [[Rapporto massimo fra gli universi]] e la quota di universi con rapporto maggiore di 1 è [[Universi con rapporto maggiore di 1 [%]]]%. Con tolleranza del [[p.tolleranza]]% riproducono il valore archiviato, 0,66, [[Universi compatibili con il valore archiviato]] universi; universo scelto compatibile: [[Universo scelto compatibile]]. L’intervallo bootstrap al 95% va da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]], e fra 20 semi i due limiti hanno deviazioni standard di [[Deviazione standard del limite inferiore fra 20 semi]] e [[Deviazione standard del limite superiore fra 20 semi]]."
+}

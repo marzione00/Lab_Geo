@@ -86,7 +86,7 @@ MODULE = dict(
         dict(label='Sommariva · Integrazione numerica, Università di Padova', url='https://www.math.unipd.it/~alvise/CN/TEORIA/INTEGRAZIONE_TEORIA/integrazione.pdf'),
         dict(label='Wikipedia · Simpson’s rule', url='https://en.wikipedia.org/wiki/Simpson%27s_rule'),
     ],
-    reading='Con la regola [[p.metodo]] e una misura conservata ogni [[p.passo]] ([[Punti usati]] punti, passo di [[{{passonome}}]] {{xunit}}) l’integrale vale [[{{stimanome}}]] {{iunit}}, contro [[Riferimento con tutti i punti]] {{iunit}} con tutte le misure: errore relativo del [[Errore relativo [%]]]%. L’ordine di convergenza stimato dai passi più grossolani vale [[Ordine di convergenza stimato]].',
+    reading='Con la regola [[p.metodo]] e una misura conservata ogni [[p.passo]] ([[Punti usati]] punti, passo di [[{{passonome}}]] {{xunit}}) l’integrale vale [[{{stimanome}}]] {{iunit}}, contro [[Riferimento con tutti i punti]] {{iunit}} con tutte le misure; errore relativo: [[Errore relativo [%]]]%. L’ordine di convergenza stimato dai passi più grossolani vale [[Ordine di convergenza stimato]].',
     variants=[dict(metodo='simpson'), dict(metodo='medio'), dict(passo='25'), dict(passo='10'), dict(passo='1', metodo='trapezi')],
     guide=dict(
         introduction='Un integrale calcolato da misure discrete dipende dalla regola di quadratura e dalla distanza fra le misure. La soluzione integra il profilo con tre regole, confronta ciascuna stima con il riferimento ottenuto da tutte le misure e osserva come l’errore decresce quando il passo si riduce, collegando la velocità di convergenza alla regolarità del profilo.',
