@@ -1,0 +1,107 @@
+{
+  "id": "mondo-M05-b",
+  "worldId": "M05-b",
+  "module": "M05",
+  "synthetic": true,
+  "level": 5,
+  "title": "La velocità di una corrente a getto di Nereide b dal moto delle nubi",
+  "question": "Quale stima della velocità del getto resiste alle nubi tracciate in modo errato, e quale incertezza le va associata?",
+  "narrative": [
+    "Sui pianeti giganti la velocità dei venti si misura seguendo le nubi in immagini successive: lo spostamento di una struttura diviso per l’intervallo di tempo dà una velocità. La sonda di discesa della missione Galileo ha misurato su Giove venti di 80–100 m/s al livello delle nubi, in accordo con il tracciamento delle nubi, e le immagini della sonda Cassini hanno fornito il profilo dei venti zonali del pianeta.",
+    "Dall’osservatorio in orbita attorno a Nereide b sono state tracciate 300 strutture nuvolose in una corrente a getto. Nel generatore la velocità vera è 140 m/s, con un errore di misura di 8 m/s; l’8% delle strutture è stato confuso con nubi più lente di uno strato sottostante e ha velocità sottostimate di 20–60 m/s.",
+    "A questo livello lo studente sceglie la statistica, il numero di misure e il livello dell’intervallo, e ne giustifica la combinazione."
+  ],
+  "prerequisites": [
+    "M04",
+    "M05"
+  ],
+  "preparation": "Media, mediana e deviazione standard, distribuzione t di Student, idea di campione e popolazione.",
+  "steps": [
+    "Confronta media e mediana con 40 misure e con tutte le 300.",
+    "Valuta la copertura simulata degli intervalli analitici e il suo significato rispetto ai 140 m/s del generatore.",
+    "Scegli e motiva la stima da comunicare, con il suo intervallo."
+  ],
+  "limitations": [
+    "Misure sintetiche indipendenti con una sola velocità vera; nel getto reale la velocità varia con la latitudine e con la quota delle nubi tracciate.",
+    "La copertura simulata tratta l’insieme delle 300 misure come popolazione: descrive il comportamento del metodo per campioni della numerosità scelta."
+  ],
+  "sources": [
+    {
+      "label": "Porco e colleghi 2003 · Cassini imaging of Jupiter’s atmosphere, Science 299",
+      "url": "https://authors.library.caltech.edu/36622"
+    },
+    {
+      "label": "Atkinson e colleghi 1998 · Venti di Giove dalla sonda Galileo, Nature",
+      "url": "https://www.nature.com/articles/41718"
+    },
+    {
+      "label": "Hesterberg 2015 · What teachers should know about the bootstrap (arXiv)",
+      "url": "https://www.arxiv.org/pdf/1411.5279"
+    },
+    {
+      "label": "R · documentazione di quantile e sample",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "n",
+      "type": "number",
+      "label": "Misure usate",
+      "value": 40,
+      "min": 10,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "statistica",
+      "type": "select",
+      "label": "Statistica stimata",
+      "value": "media",
+      "options": [
+        {
+          "value": "media",
+          "label": "Media"
+        },
+        {
+          "value": "mediana",
+          "label": "Mediana"
+        }
+      ]
+    },
+    {
+      "key": "livello",
+      "type": "select",
+      "label": "Livello di confidenza",
+      "value": "0.95",
+      "options": [
+        {
+          "value": "0.9",
+          "label": "90%"
+        },
+        {
+          "value": "0.95",
+          "label": "95%"
+        },
+        {
+          "value": "0.99",
+          "label": "99%"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina i ricampionamenti bootstrap e i campioni della simulazione della copertura.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Le prime n misure del registro, raccolte in ordine casuale, formano il campione analizzato;\n# l'insieme delle misure fa da popolazione di riferimento per la simulazione della copertura.\ntutte <- observations$velocita_ms\nx <- tutte[seq_len(p$n)]\nstatistica <- if (p$statistica == \"media\") mean else median\nstima <- statistica(x)\nlivello <- as.numeric(p$livello)\nalfa <- 1 - livello\n\n# Intervallo analitico: t di Student per la media; per la mediana, intervallo fra due statistiche\n# d'ordine scelte con la distribuzione binomiale, valido senza ipotesi sulla forma dei dati.\nanalitico <- function(x) {\n  n <- length(x)\n  if (p$statistica == \"media\") return(mean(x) + c(-1, 1) * qt(1 - alfa / 2, n - 1) * sd(x) / sqrt(n))\n  s <- sort(x)\n  j <- max(qbinom(alfa / 2, n, 0.5), 1)\n  c(s[j], s[n - j + 1])\n}\nic_analitico <- analitico(x)\n\n# Intervallo bootstrap percentile: 2000 ricampionamenti con reinserimento del campione.\nB <- 2000\nrepliche <- replicate(B, statistica(sample(x, replace = TRUE)))\nic_boot <- unname(quantile(repliche, c(alfa / 2, 1 - alfa / 2)))\n\n# Copertura simulata: 400 campioni di n misure estratti dall'insieme completo, contati quando\n# l'intervallo analitico contiene la statistica dell'insieme completo.\nvero <- statistica(tutte)\ncoperti <- replicate(400, { y <- sample(tutte, p$n, replace = TRUE); ic <- analitico(y); ic[1] <= vero && vero <= ic[2] })\nmetrics <- metric(\n  \"Misure usate\" = p$n,\n  \"Stima [m/s]\" = f(stima, 4),\n  \"Intervallo analitico, limite inferiore [m/s]\" = f(ic_analitico[1], 4),\n  \"Intervallo analitico, limite superiore [m/s]\" = f(ic_analitico[2], 4),\n  \"Intervallo bootstrap, limite inferiore [m/s]\" = f(ic_boot[1], 4),\n  \"Intervallo bootstrap, limite superiore [m/s]\" = f(ic_boot[2], 4),\n  \"Errore standard bootstrap [m/s]\" = f(sd(repliche), 3),\n  \"Valore sull’insieme completo [m/s]\" = f(vero, 4),\n  \"Copertura simulata dell’intervallo analitico\" = f(mean(coperti), 3)\n)\ndata <- data.frame(misura = seq_along(x), valore = x)\n\n# Campione con la stima e i due intervalli; distribuzione bootstrap della statistica.\nlimiti <- data.frame(metodo = c(\"Analitico\", \"Bootstrap\"), basso = c(ic_analitico[1], ic_boot[1]),\n                     alto = c(ic_analitico[2], ic_boot[2]), y = c(-0.04, -0.08))\ng1 <- ggplot(data.frame(x = x), aes(x = x)) +\n  geom_histogram(aes(y = after_stat(density)), bins = 25, fill = col_geo[1], alpha = 0.55) +\n  geom_vline(xintercept = stima, colour = col_geo[2], linewidth = 1) +\n  geom_errorbarh(data = limiti, aes(xmin = basso, xmax = alto, y = y * max(density(x)$y), colour = metodo),\n                 inherit.aes = FALSE, height = 0, linewidth = 1.6) +\n  scale_colour_manual(values = c(Analitico = col_geo[3], Bootstrap = col_geo[4])) +\n  labs(title = \"Velocità delle strutture tracciate\", subtitle = paste0(p$n, \" misure; linea: \", p$statistica, \"; barre: intervalli al \", livello * 100, \"%\"),\n       x = \"Velocità zonale [m/s]\", y = \"Densità\")\ng2 <- ggplot(data.frame(r = repliche), aes(x = r)) +\n  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +\n  geom_vline(xintercept = ic_boot, linetype = 2, colour = col_geo[4]) +\n  geom_vline(xintercept = vero, colour = col_geo[2], linewidth = 1) +\n  labs(title = paste(\"Distribuzione bootstrap della\", p$statistica),\n       subtitle = \"Tratteggi: intervallo percentile; linea: valore sull’insieme completo\",\n       x = \"Velocità zonale [m/s]\", y = \"Repliche\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\bar x\\pm t_{n-1,\\,1-\\alpha/2}\\,\\frac{s}{\\sqrt n}\\\\ \\bigl[\\hat\\theta^{*}_{(\\alpha/2)},\\ \\hat\\theta^{*}_{(1-\\alpha/2)}\\bigr]\\end{gathered}",
+  "formulaExplanation": "Il primo è l’intervallo t per la media, con s deviazione standard del campione di n misure. Il secondo è l’intervallo bootstrap percentile, delimitato dai quantili α/2 e 1 − α/2 delle repliche θ̂* della statistica ricalcolata su campioni estratti con reinserimento. Per la mediana l’intervallo analitico usa due statistiche d’ordine, scelte con la distribuzione binomiale di parametro 1/2.",
+  "reading": "Con [[p.n]] misure e la [[p.statistica]], la stima vale [[Stima [m/s]]] m/s. Al livello [[p.livello]] l’intervallo analitico va da [[Intervallo analitico, limite inferiore [m/s]]] a [[Intervallo analitico, limite superiore [m/s]]] m/s, quello bootstrap da [[Intervallo bootstrap, limite inferiore [m/s]]] a [[Intervallo bootstrap, limite superiore [m/s]]] m/s. Nella simulazione con campioni della stessa numerosità l’intervallo analitico contiene il valore dell’insieme completo, [[Valore sull’insieme completo [m/s]]] m/s, in una frazione [[Copertura simulata dell’intervallo analitico]] dei casi."
+}

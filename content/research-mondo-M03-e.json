@@ -1,0 +1,102 @@
+{
+  "id": "mondo-M03-e",
+  "worldId": "M03-e",
+  "module": "M03",
+  "synthetic": true,
+  "level": 3,
+  "title": "Il metano disciolto nelle pozze palustri di Lyra e",
+  "question": "In quale stagione le pozze di Lyra e contengono più metano disciolto, e quale rappresentazione mostra correttamente differenze di un fattore cento?",
+  "narrative": [
+    "Nelle zone umide la decomposizione della materia organica senza ossigeno produce metano, che in parte si scioglie nell’acqua e in parte sfugge in atmosfera. Le concentrazioni nelle pozze variano di diversi ordini di grandezza nel giro di poche settimane e da un punto all’altro della stessa pozza, per effetto della temperatura, della profondità e della stratificazione dell’acqua.",
+    "Le paludi di Lyra e sono state campionate in quattro stagioni, con 40 prelievi per stagione. Nel generatore le concentrazioni seguono distribuzioni lognormali con mediane da 2 µmol/L in inverno a 35 µmol/L in estate; un prelievo su venti cade in un punto caldo, dove la concentrazione è da 3 a 16 volte più alta.",
+    "L’indagine confronta le stagioni con diverse rappresentazioni nelle due scale e con un test sui ranghi, per distinguere ciò che dipende dai dati da ciò che dipende dalla scelta del grafico."
+  ],
+  "prerequisites": [
+    "M01",
+    "M03"
+  ],
+  "preparation": "Mediana e quartili, istogrammi e diagrammi a scatola, logaritmi in base 10, idea di test di ipotesi.",
+  "steps": [
+    "Osserva i diagrammi a scatola nella scala lineare e individua le stagioni con valori schiacciati contro lo zero.",
+    "Passa alla scala logaritmica e confronta l’asimmetria media nelle due scale.",
+    "Confronta statistica e valore p di Kruskal-Wallis nelle due scale e spiega perché coincidono."
+  ],
+  "limitations": [
+    "Campione sintetico: prelievi indipendenti, senza la correlazione fra punti vicini della stessa pozza e fra date ravvicinate.",
+    "Il test di Kruskal-Wallis indica che almeno un gruppo differisce dagli altri; per stabilire quali coppie differiscono servono confronti successivi con una correzione per i test multipli."
+  ],
+  "sources": [
+    {
+      "label": "Frontiers in Earth Science 2021 · Metano disciolto in 41 pozze del delta della Lena",
+      "url": "https://www.frontiersin.org/articles/10.3389/feart.2021.617662/pdf"
+    },
+    {
+      "label": "Limnology and Oceanography 2023 · Variabilità di CO₂ e metano in stagni temperati (NSF PAR)",
+      "url": "https://par.nsf.gov/servlets/purl/10433080"
+    },
+    {
+      "label": "R · documentazione di kruskal.test",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/kruskal.test.html"
+    },
+    {
+      "label": "ggplot2 · scale di posizione continue e trasformazioni",
+      "url": "https://ggplot2.tidyverse.org/reference/scale_continuous.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "scala",
+      "type": "select",
+      "label": "Scala dei valori",
+      "value": "lineare",
+      "options": [
+        {
+          "value": "lineare",
+          "label": "Lineare"
+        },
+        {
+          "value": "logaritmica",
+          "label": "Logaritmica"
+        }
+      ]
+    },
+    {
+      "key": "geometria",
+      "type": "select",
+      "label": "Rappresentazione",
+      "value": "scatole",
+      "options": [
+        {
+          "value": "scatole",
+          "label": "Diagrammi a scatola"
+        },
+        {
+          "value": "punti",
+          "label": "Punti sparsi"
+        },
+        {
+          "value": "istogrammi",
+          "label": "Istogrammi per gruppo"
+        },
+        {
+          "value": "densita",
+          "label": "Densità sovrapposte"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Misure di metano disciolto per stagione: valori positivi distribuiti su più ordini di grandezza.\nd <- data.frame(gruppo = factor(observations$stagione, levels = c(\"inverno\", \"primavera\", \"estate\", \"autunno\")), valore = observations$metano_umolL)\nstopifnot(all(d$valore > 0), !anyNA(d$gruppo), nlevels(d$gruppo) >= 2)\nasimmetria <- function(x) mean((x - mean(x))^3) / sd(x)^3\nsintesi <- do.call(rbind, lapply(split(d, d$gruppo), function(s) data.frame(\n  gruppo = as.character(s$gruppo[1]), misure = nrow(s), mediana = median(s$valore),\n  q1 = unname(quantile(s$valore, 0.25)), q3 = unname(quantile(s$valore, 0.75)),\n  asimmetria_lineare = asimmetria(s$valore), asimmetria_log = asimmetria(log10(s$valore)))))\n\n# Test di Kruskal-Wallis sui ranghi: il risultato non dipende dalla scala scelta per il grafico.\nkw <- kruskal.test(valore ~ gruppo, data = d)\nalta <- which.max(sintesi$mediana)\nbassa <- which.min(sintesi$mediana)\nrelativa <- (sintesi$q3 - sintesi$q1) / sintesi$mediana\nomogeneo <- which.min(relativa)\nmetrics <- metric(\n  \"Misure\" = nrow(d),\n  \"Gruppi\" = nrow(sintesi),\n  \"Gruppo con la mediana più alta\" = sintesi$gruppo[alta],\n  \"Mediana più alta [µmol/L]\" = f(sintesi$mediana[alta]),\n  \"Gruppo con la mediana più bassa\" = sintesi$gruppo[bassa],\n  \"Mediana più bassa [µmol/L]\" = f(sintesi$mediana[bassa]),\n  \"Rapporto fra le mediane estreme\" = f(sintesi$mediana[alta] / sintesi$mediana[bassa]),\n  \"Gruppo con la dispersione relativa più bassa\" = sintesi$gruppo[omogeneo],\n  \"Scarto interquartile su mediana più basso\" = f(relativa[omogeneo], 2),\n  \"Asimmetria media nella scala lineare\" = f(mean(sintesi$asimmetria_lineare), 2),\n  \"Asimmetria media nella scala logaritmica\" = f(mean(sintesi$asimmetria_log), 2),\n  \"Statistica di Kruskal-Wallis\" = f(unname(kw$statistic)),\n  \"Valore p di Kruskal-Wallis\" = format(kw$p.value, digits = 3)\n)\ndata <- sintesi\ndata[, 3:7] <- round(data[, 3:7], 3)\n\n# Rappresentazione scelta, nella scala scelta, e funzione di ripartizione empirica di ogni gruppo.\nlogscala <- p$scala == \"logaritmica\"\ncolori <- setNames(rep(col_geo, length.out = nlevels(d$gruppo)), levels(d$gruppo))\ng1 <- switch(p$geometria,\n  scatole = ggplot(d, aes(x = gruppo, y = valore)) + geom_boxplot(fill = col_geo[1], alpha = 0.35, outlier.colour = col_geo[2]),\n  punti = ggplot(d, aes(x = gruppo, y = valore)) + geom_jitter(width = 0.18, height = 0, colour = col_geo[1], alpha = 0.6, size = 1.8),\n  istogrammi = ggplot(d, aes(x = valore)) + geom_histogram(bins = 25, fill = col_geo[1], colour = NA) + facet_wrap(~gruppo, ncol = 1),\n  densita = ggplot(d, aes(x = valore, colour = gruppo)) + geom_density(linewidth = 1) + scale_colour_manual(values = colori))\nverticale <- p$geometria %in% c(\"scatole\", \"punti\")\nif (logscala) g1 <- g1 + (if (verticale) scale_y_log10() else scale_x_log10())\ng1 <- g1 + labs(title = \"Metano disciolto nelle pozze per stagione\", subtitle = paste(\"Rappresentazione:\", p$geometria, \"· scala\", p$scala),\n                x = if (verticale) NULL else \"Metano disciolto [µmol/L]\", y = if (verticale) \"Metano disciolto [µmol/L]\" else \"Frequenza\")\ng2 <- ggplot(d, aes(x = valore, colour = gruppo)) + stat_ecdf(linewidth = 1) +\n  scale_colour_manual(values = colori) +\n  labs(title = \"Funzione di ripartizione empirica\", subtitle = \"Quota delle misure minori o uguali a ciascun valore\",\n       x = \"Metano disciolto [µmol/L]\", y = \"Quota cumulata\")\nif (logscala) g2 <- g2 + scale_x_log10()\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\hat F_g(x)=\\frac{1}{n_g}\\sum_{i\\in g}\\mathbf 1(x_i\\le x)\\\\ H=\\frac{12}{N(N+1)}\\sum_g n_g\\,\\bar R_g^{\\,2}-3(N+1)\\end{gathered}",
+  "formulaExplanation": "F̂_g è la funzione di ripartizione empirica del gruppo g, la quota delle sue n_g misure non superiori a x. H è la statistica di Kruskal-Wallis: R̄_g è il rango medio delle misure del gruppo g fra tutte le N misure. Una trasformazione crescente come il logaritmo lascia invariati i ranghi, quindi anche H.",
+  "reading": "Con la scala [[p.scala]] e la rappresentazione [[p.geometria]], le [[Misure]] misure mostrano la mediana più alta in [[Gruppo con la mediana più alta]], [[Mediana più alta [µmol/L]]] µmol/L, e la più bassa in [[Gruppo con la mediana più bassa]], [[Mediana più bassa [µmol/L]]] µmol/L: un rapporto di [[Rapporto fra le mediane estreme]]. L’asimmetria media vale [[Asimmetria media nella scala lineare]] nei valori originali e [[Asimmetria media nella scala logaritmica]] nei logaritmi. Il test di Kruskal-Wallis dà H = [[Statistica di Kruskal-Wallis]] e p = [[Valore p di Kruskal-Wallis]], indipendenti dalla scala."
+}

@@ -1,0 +1,80 @@
+{
+  "id": "mondo-M04-d",
+  "worldId": "M04-d",
+  "module": "M04",
+  "synthetic": true,
+  "level": 4,
+  "title": "Gli impatti di meteoroidi sulla superficie di Aurin d",
+  "question": "I lampi d’impatto di Aurin d arrivano come un processo di Poisson, e che cosa significa una forma della Weibull minore di 1?",
+  "narrative": [
+    "Un meteoroide che colpisce una superficie senza atmosfera produce un breve lampo di luce, visibile dalla Terra sulla parte in ombra della Luna. Il programma di monitoraggio del Marshall Space Flight Center della NASA ha registrato oltre 300 lampi dal 2006; fuori dagli sciami meteorici il tasso osservato era di circa 0,2 impatti all’ora, mentre durante gli sciami può raggiungere un lampo all’ora.",
+    "Il catalogo di Aurin d riporta 121 lampi in 400 ore di osservazione. Nel generatore gli impatti sporadici arrivano con un tasso costante di 0,19 all’ora, e fra la centocinquantesima e la centonovantesima ora uno sciame aggiunge in media un lampo all’ora.",
+    "Entro ciascun tratto il processo è senza memoria, ma la serie completa mescola due tassi. L’indagine confronta l’esponenziale e la Weibull e interpreta il risultato alla luce di questa mescolanza."
+  ],
+  "prerequisites": [
+    "M04",
+    "M05"
+  ],
+  "preparation": "Distribuzione esponenziale e processo di Poisson, funzione di ripartizione, verosimiglianza e AIC.",
+  "steps": [
+    "Leggi il coefficiente di variazione e la forma della Weibull.",
+    "Confronta le probabilità dei due modelli per una finestra di 5 ore dopo 0, 5 e 10 ore senza impatti.",
+    "Spiega perché un processo senza memoria a tratti produce una forma minore di 1."
+  ],
+  "limitations": [
+    "Catalogo sintetico con osservazione continua; i lampi reali si osservano soltanto con la Luna in fase adatta e di notte, in finestre interrotte.",
+    "Gli intervalli sono trattati come indipendenti: una dipendenza fra intervalli consecutivi richiede modelli con memoria più lunga di un evento."
+  ],
+  "sources": [
+    {
+      "label": "Suggs e colleghi 2014 · Flusso di meteoroidi dal monitoraggio degli impatti lunari (arXiv)",
+      "url": "https://web3.arxiv.org/abs/1404.6458"
+    },
+    {
+      "label": "NASA NTRS · Il programma di monitoraggio degli impatti lunari, 2007",
+      "url": "https://ntrs.nasa.gov/api/citations/20070032706/downloads/20070032706.pdf"
+    },
+    {
+      "label": "R · distribuzione di Weibull, dweibull",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Weibull.html"
+    },
+    {
+      "label": "R · ottimizzazione con optim",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optim.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "finestra",
+      "type": "number",
+      "label": "Finestra della previsione [ore]",
+      "value": 5,
+      "min": 1,
+      "max": 20,
+      "step": 1
+    },
+    {
+      "key": "trascorso",
+      "type": "number",
+      "label": "Tempo trascorso dall’ultimo evento [ore]",
+      "value": 0,
+      "min": 0,
+      "max": 15,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Istanti degli eventi in ore dall'inizio dell'osservazione e intervalli fra eventi consecutivi.\nt <- sort(observations$tempo)\ndurata <- 400\nx <- diff(t)\nstopifnot(length(x) >= 20, all(x > 0))\ncv <- sd(x) / mean(x)\n\n# Esponenziale e Weibull stimate per massima verosimiglianza; la Weibull con forma 1 coincide con\n# l'esponenziale. L'AIC confronta i due modelli penalizzando il parametro aggiuntivo; la statistica di\n# Kolmogorov-Smirnov è la distanza massima fra la ripartizione empirica e quella esponenziale.\nlw <- function(par) -sum(dweibull(x, shape = exp(par[1]), scale = exp(par[2]), log = TRUE))\nfw <- optim(c(0, log(mean(x))), lw)\nk <- exp(fw$par[1])\ns <- exp(fw$par[2])\naic_e <- -2 * sum(dexp(x, 1 / mean(x), log = TRUE)) + 2\naic_w <- 2 * fw$value + 4\nxs <- sort(x)\nFx <- pexp(xs, 1 / mean(x))\nks <- max(c(seq_along(xs) / length(xs) - Fx, Fx - (seq_along(xs) - 1) / length(xs)))\n\n# Probabilità di almeno un evento nella finestra w, sapendo che dall'ultimo evento è trascorso t0.\n# Per l'esponenziale non dipende da t0; per la Weibull sì. La frequenza osservata usa gli intervalli\n# più lunghi di t0 e conta quelli terminati entro t0 + w.\nw <- p$finestra\nt0 <- p$trascorso\np_esp <- 1 - exp(-w / mean(x))\np_wei <- 1 - exp((t0 / s)^k - ((t0 + w) / s)^k)\nlunghi <- x[x > t0]\np_oss <- if (length(lunghi) >= 5) mean(lunghi <= t0 + w) else NA_real_\nmetrics <- metric(\n  \"Eventi\" = length(t),\n  \"Tasso medio [eventi per ora]\" = f(length(t) / durata),\n  \"Intervallo medio [ore]\" = f(mean(x)),\n  \"Coefficiente di variazione degli intervalli\" = f(cv),\n  \"Forma della Weibull\" = f(k),\n  \"AIC esponenziale meno AIC Weibull\" = f(aic_e - aic_w, 3),\n  \"Statistica di Kolmogorov-Smirnov\" = f(ks),\n  \"Probabilità con l’esponenziale\" = f(p_esp),\n  \"Probabilità con la Weibull\" = f(p_wei),\n  \"Intervalli più lunghi del tempo trascorso\" = length(lunghi),\n  \"Frequenza osservata\" = f(p_oss)\n)\ndata <- data.frame(intervallo = seq_along(x), durata = round(x, 4))\n\n# Istogramma degli intervalli con le due densità e funzione di sopravvivenza in scala logaritmica.\ngriglia <- data.frame(x = seq(min(x), max(x), length.out = 300))\ngriglia$esponenziale <- dexp(griglia$x, 1 / mean(x))\ngriglia$weibull <- dweibull(griglia$x, k, s)\ndens <- rbind(data.frame(x = griglia$x, y = griglia$esponenziale, modello = \"Esponenziale\"),\n              data.frame(x = griglia$x, y = griglia$weibull, modello = \"Weibull\"))\ng1 <- ggplot(data.frame(x = x), aes(x = x)) +\n  geom_histogram(aes(y = after_stat(density)), bins = 30, fill = col_geo[1], alpha = 0.55) +\n  geom_line(data = dens, aes(x = x, y = y, colour = modello), linewidth = 1) +\n  scale_colour_manual(values = c(Esponenziale = col_geo[2], Weibull = col_geo[3])) +\n  coord_cartesian(ylim = c(0, 1.4 * max(hist(x, breaks = 30, plot = FALSE)$density))) +\n  labs(title = \"Intervalli fra lampi d’impatto\", subtitle = paste(length(x), \"intervalli; forma della Weibull\", round(k, 2)),\n       x = \"Intervallo fra eventi [ore]\", y = \"Densità\")\nsopr <- data.frame(x = sort(x), y = 1 - (seq_along(x) - 0.5) / length(x))\ncurve <- rbind(data.frame(x = griglia$x, y = exp(-griglia$x / mean(x)), modello = \"Esponenziale\"),\n               data.frame(x = griglia$x, y = exp(-(griglia$x / s)^k), modello = \"Weibull\"))\ng2 <- ggplot(sopr, aes(x = x, y = y)) +\n  geom_point(colour = col_geo[1], size = 1.6, alpha = 0.7) +\n  geom_line(data = curve, aes(colour = modello), linewidth = 1) +\n  geom_vline(xintercept = c(t0, t0 + w), linetype = 2, colour = \"grey45\") +\n  scale_y_log10() + scale_colour_manual(values = c(Esponenziale = col_geo[2], Weibull = col_geo[3])) +\n  labs(title = \"Funzione di sopravvivenza degli intervalli\", subtitle = \"Tratteggi: tempo trascorso e fine della finestra\",\n       x = \"Intervallo [ore]\", y = \"Quota di intervalli più lunghi\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}S(t)=e^{-(t/s)^k},\\qquad h(t)=\\frac{k}{s}\\Bigl(\\frac{t}{s}\\Bigr)^{k-1}\\\\ P\\bigl(T\\le t_0+w\\mid T>t_0\\bigr)=1-\\frac{S(t_0+w)}{S(t_0)}\\end{gathered}",
+  "formulaExplanation": "S è la funzione di sopravvivenza della Weibull, la probabilità che un intervallo T superi t; h è il tasso istantaneo degli eventi, crescente nel tempo per k > 1, costante per k = 1 come nell’esponenziale, decrescente per k < 1. La probabilità di almeno un evento nella finestra w, dopo un tempo t₀ trascorso senza eventi, è il complemento del rapporto fra le due sopravvivenze.",
+  "reading": "Con [[Eventi]] eventi e un intervallo medio di [[Intervallo medio [ore]]] ore, il coefficiente di variazione vale [[Coefficiente di variazione degli intervalli]] e la forma della Weibull [[Forma della Weibull]]; la differenza di AIC fra esponenziale e Weibull è [[AIC esponenziale meno AIC Weibull]]. Dopo [[p.trascorso]] ore senza eventi, la probabilità di almeno un evento nei successivi [[p.finestra]] ore vale [[Probabilità con l’esponenziale]] con l’esponenziale e [[Probabilità con la Weibull]] con la Weibull; fra gli [[Intervalli più lunghi del tempo trascorso]] intervalli più lunghi del tempo trascorso la frequenza osservata è [[Frequenza osservata]]."
+}

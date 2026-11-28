@@ -100,3 +100,51 @@ generatori$M02 <- function(g) {
   d <- rbind(d, doppie)
   d[order(d$stazione, d$data), ]
 }
+
+# M03 · Valori positivi per gruppi: lognormali con mediana e deviazione standard in log10 propria di ogni
+# gruppo; una frazione 'estremi' di valori è moltiplicata per 10^U(0,5, 1,2), come i punti caldi locali.
+generatori$M03 <- function(g) {
+  righe <- lapply(seq_along(g$gruppi), function(i) {
+    v <- 10^rnorm(g$n[[i]], log10(g$mediane[[i]]), g$sd[[i]])
+    k <- runif(g$n[[i]]) < g$estremi
+    v[k] <- v[k] * 10^runif(sum(k), 0.5, 1.2)
+    data.frame(gruppo = g$gruppi[[i]], valore = signif(v, 3))
+  })
+  d <- do.call(rbind, righe)
+  d <- d[sample(nrow(d)), ]
+  data.frame(campione = sprintf('%s%03d', g$prefisso, seq_len(nrow(d))), gruppo = d$gruppo, valore = d$valore)
+}
+
+# M04 · Istanti di eventi in un periodo di osservazione lungo 'durata'. 'processo' = weibull (intervalli di
+# Weibull con forma e scala), poisson (tasso costante), mista (tasso di fondo più un periodo a tasso
+# aumentato, come uno sciame meteorico fra 'da' e 'a').
+generatori$M04 <- function(g) {
+  if (g$processo == 'weibull') {
+    t <- cumsum(rweibull(round(3 * g$durata / g$scala), g$forma, g$scala))
+  } else if (g$processo == 'poisson') {
+    t <- sort(runif(rpois(1, g$tasso * g$durata), 0, g$durata))
+  } else {
+    t <- sort(c(runif(rpois(1, g$tasso * g$durata), 0, g$durata),
+                runif(rpois(1, g$tasso2 * (g$a - g$da)), g$da, g$a)))
+  }
+  t <- t[t < g$durata]
+  data.frame(evento = seq_along(t), tempo = round(t, g$cifre))
+}
+
+# M05 · Una grandezza misurata N volte, in ordine casuale. 'forma' = lognormale (mediana e deviazione
+# standard in log10), pin (normale più una coda di valori grandi), venti (normale più una frazione di
+# misure sbagliate spostate di un valore uniforme, di segno casuale oppure fissato da 'segno').
+generatori$M05 <- function(g) {
+  v <- switch(g$forma,
+    lognormale = 10^rnorm(g$N, log10(g$mediana), g$sd),
+    pin = c(rnorm(round(g$N * (1 - g$coda)), g$media, g$sd), rexp(round(g$N * g$coda), 1 / g$scala_coda)),
+    venti = {
+      v <- rnorm(g$N, g$media, g$sd)
+      k <- runif(g$N) < g$errati
+      segni <- if (is.null(g$segno)) sample(c(-1, 1), sum(k), TRUE) else rep(g$segno, sum(k))
+      v[k] <- v[k] + segni * runif(sum(k), g$salto_min, g$salto_max)
+      v
+    })
+  v <- sample(v)
+  data.frame(misura = seq_along(v), valore = round(v, g$cifre))
+}

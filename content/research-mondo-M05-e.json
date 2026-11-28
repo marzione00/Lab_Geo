@@ -1,0 +1,103 @@
+{
+  "id": "mondo-M05-e",
+  "worldId": "M05-e",
+  "module": "M05",
+  "synthetic": true,
+  "level": 2,
+  "title": "I nitrati nelle acque costiere di Nereide e",
+  "question": "Quanti prelievi servono per stimare la concentrazione media di nitrati con un intervallo affidabile, quando i valori hanno una coda lunga?",
+  "narrative": [
+    "I nitrati sono un nutriente essenziale per il fitoplancton. Nelle acque costiere le loro concentrazioni dipendono dagli apporti dei fiumi e dalle maree e variano molto fra un prelievo e l’altro; le riserve estuarine degli Stati Uniti campionano i nutrienti almeno una volta al mese in quattro o più stazioni ciascuna.",
+    "L’archivio di Nereide e contiene 300 prelievi di acqua costiera, registrati in ordine casuale. Nel generatore le concentrazioni seguono una distribuzione lognormale con mediana di 6 µmol/L: la maggior parte dei prelievi è bassa e pochi superano 20 µmol/L.",
+    "L’indagine stima media e mediana con campioni di numerosità crescente e confronta intervalli analitici e bootstrap con la loro copertura simulata."
+  ],
+  "prerequisites": [
+    "M04",
+    "M05"
+  ],
+  "preparation": "Media, mediana e deviazione standard, distribuzione t di Student, idea di campione e popolazione.",
+  "steps": [
+    "Stima la media con 20 prelievi e confronta i due intervalli.",
+    "Ripeti con 10 e con 300 prelievi e osserva la copertura simulata dell’intervallo t.",
+    "Passa alla mediana e confronta stima e intervallo con quelli della media."
+  ],
+  "limitations": [
+    "Prelievi sintetici indipendenti; nelle serie reali i prelievi della stessa stazione e della stessa marea sono correlati e contengono meno informazione indipendente.",
+    "La copertura simulata tratta l’insieme delle 300 misure come popolazione: descrive il comportamento del metodo per campioni della numerosità scelta."
+  ],
+  "sources": [
+    {
+      "label": "NOAA · National Estuarine Research Reserve System, dati di nutrienti e pigmenti",
+      "url": "https://www.fisheries.noaa.gov/inport/item/47711"
+    },
+    {
+      "label": "Hesterberg 2015 · What teachers should know about the bootstrap (arXiv)",
+      "url": "https://www.arxiv.org/pdf/1411.5279"
+    },
+    {
+      "label": "R · documentazione di quantile e sample",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "n",
+      "type": "number",
+      "label": "Misure usate",
+      "value": 20,
+      "min": 10,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "statistica",
+      "type": "select",
+      "label": "Statistica stimata",
+      "value": "media",
+      "options": [
+        {
+          "value": "media",
+          "label": "Media"
+        },
+        {
+          "value": "mediana",
+          "label": "Mediana"
+        }
+      ]
+    },
+    {
+      "key": "livello",
+      "type": "select",
+      "label": "Livello di confidenza",
+      "value": "0.95",
+      "options": [
+        {
+          "value": "0.9",
+          "label": "90%"
+        },
+        {
+          "value": "0.95",
+          "label": "95%"
+        },
+        {
+          "value": "0.99",
+          "label": "99%"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina i ricampionamenti bootstrap e i campioni della simulazione della copertura.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Le prime n misure del registro, raccolte in ordine casuale, formano il campione analizzato;\n# l'insieme delle misure fa da popolazione di riferimento per la simulazione della copertura.\ntutte <- observations$nitrati_umolL\nx <- tutte[seq_len(p$n)]\nstatistica <- if (p$statistica == \"media\") mean else median\nstima <- statistica(x)\nlivello <- as.numeric(p$livello)\nalfa <- 1 - livello\n\n# Intervallo analitico: t di Student per la media; per la mediana, intervallo fra due statistiche\n# d'ordine scelte con la distribuzione binomiale, valido senza ipotesi sulla forma dei dati.\nanalitico <- function(x) {\n  n <- length(x)\n  if (p$statistica == \"media\") return(mean(x) + c(-1, 1) * qt(1 - alfa / 2, n - 1) * sd(x) / sqrt(n))\n  s <- sort(x)\n  j <- max(qbinom(alfa / 2, n, 0.5), 1)\n  c(s[j], s[n - j + 1])\n}\nic_analitico <- analitico(x)\n\n# Intervallo bootstrap percentile: 2000 ricampionamenti con reinserimento del campione.\nB <- 2000\nrepliche <- replicate(B, statistica(sample(x, replace = TRUE)))\nic_boot <- unname(quantile(repliche, c(alfa / 2, 1 - alfa / 2)))\n\n# Copertura simulata: 400 campioni di n misure estratti dall'insieme completo, contati quando\n# l'intervallo analitico contiene la statistica dell'insieme completo.\nvero <- statistica(tutte)\ncoperti <- replicate(400, { y <- sample(tutte, p$n, replace = TRUE); ic <- analitico(y); ic[1] <= vero && vero <= ic[2] })\nmetrics <- metric(\n  \"Misure usate\" = p$n,\n  \"Stima [µmol/L]\" = f(stima, 4),\n  \"Intervallo analitico, limite inferiore [µmol/L]\" = f(ic_analitico[1], 4),\n  \"Intervallo analitico, limite superiore [µmol/L]\" = f(ic_analitico[2], 4),\n  \"Intervallo bootstrap, limite inferiore [µmol/L]\" = f(ic_boot[1], 4),\n  \"Intervallo bootstrap, limite superiore [µmol/L]\" = f(ic_boot[2], 4),\n  \"Errore standard bootstrap [µmol/L]\" = f(sd(repliche), 3),\n  \"Valore sull’insieme completo [µmol/L]\" = f(vero, 4),\n  \"Copertura simulata dell’intervallo analitico\" = f(mean(coperti), 3)\n)\ndata <- data.frame(misura = seq_along(x), valore = x)\n\n# Campione con la stima e i due intervalli; distribuzione bootstrap della statistica.\nlimiti <- data.frame(metodo = c(\"Analitico\", \"Bootstrap\"), basso = c(ic_analitico[1], ic_boot[1]),\n                     alto = c(ic_analitico[2], ic_boot[2]), y = c(-0.04, -0.08))\ng1 <- ggplot(data.frame(x = x), aes(x = x)) +\n  geom_histogram(aes(y = after_stat(density)), bins = 25, fill = col_geo[1], alpha = 0.55) +\n  geom_vline(xintercept = stima, colour = col_geo[2], linewidth = 1) +\n  geom_errorbarh(data = limiti, aes(xmin = basso, xmax = alto, y = y * max(density(x)$y), colour = metodo),\n                 inherit.aes = FALSE, height = 0, linewidth = 1.6) +\n  scale_colour_manual(values = c(Analitico = col_geo[3], Bootstrap = col_geo[4])) +\n  labs(title = \"Nitrati nei prelievi del campione\", subtitle = paste0(p$n, \" misure; linea: \", p$statistica, \"; barre: intervalli al \", livello * 100, \"%\"),\n       x = \"Nitrati [µmol/L]\", y = \"Densità\")\ng2 <- ggplot(data.frame(r = repliche), aes(x = r)) +\n  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +\n  geom_vline(xintercept = ic_boot, linetype = 2, colour = col_geo[4]) +\n  geom_vline(xintercept = vero, colour = col_geo[2], linewidth = 1) +\n  labs(title = paste(\"Distribuzione bootstrap della\", p$statistica),\n       subtitle = \"Tratteggi: intervallo percentile; linea: valore sull’insieme completo\",\n       x = \"Nitrati [µmol/L]\", y = \"Repliche\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\bar x\\pm t_{n-1,\\,1-\\alpha/2}\\,\\frac{s}{\\sqrt n}\\\\ \\bigl[\\hat\\theta^{*}_{(\\alpha/2)},\\ \\hat\\theta^{*}_{(1-\\alpha/2)}\\bigr]\\end{gathered}",
+  "formulaExplanation": "Il primo è l’intervallo t per la media, con s deviazione standard del campione di n misure. Il secondo è l’intervallo bootstrap percentile, delimitato dai quantili α/2 e 1 − α/2 delle repliche θ̂* della statistica ricalcolata su campioni estratti con reinserimento. Per la mediana l’intervallo analitico usa due statistiche d’ordine, scelte con la distribuzione binomiale di parametro 1/2.",
+  "reading": "Con [[p.n]] misure e la [[p.statistica]], la stima vale [[Stima [µmol/L]]] µmol/L. Al livello [[p.livello]] l’intervallo analitico va da [[Intervallo analitico, limite inferiore [µmol/L]]] a [[Intervallo analitico, limite superiore [µmol/L]]] µmol/L, quello bootstrap da [[Intervallo bootstrap, limite inferiore [µmol/L]]] a [[Intervallo bootstrap, limite superiore [µmol/L]]] µmol/L. Nella simulazione con campioni della stessa numerosità l’intervallo analitico contiene il valore dell’insieme completo, [[Valore sull’insieme completo [µmol/L]]] µmol/L, in una frazione [[Copertura simulata dell’intervallo analitico]] dei casi."
+}
