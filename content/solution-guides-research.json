@@ -1550,5 +1550,191 @@
       "Un valore p elevato con poche misure indica una potenza bassa e lascia aperta la presenza di una differenza.",
       "Analizzare come indipendenti misure appaiate ignora la variabilità comune ai due metodi nello stesso sito e riduce la potenza del test."
     ]
+  },
+  "mondo-M08-f": {
+    "introduction": "Quando ogni campione è descritto da molte variabili, l’analisi delle componenti principali cerca le poche direzioni lungo cui i campioni differiscono di più, e il raggruppamento cerca insiemi di campioni simili fra loro. La soluzione prepara le variabili, legge le componenti attraverso i pesi delle variabili, forma i gruppi e li confronta con una classificazione indipendente, che il calcolo non usa.",
+    "hints": [
+      "Se una variabile ha una varianza cento volte maggiore delle altre, quale direzione sceglie la prima componente quando le variabili restano nelle unità originali?",
+      "La classe di ciascun campione non entra nel calcolo dei gruppi: perché il confronto con essa costituisce una verifica indipendente?",
+      "Una silhouette media più alta con due gruppi che con tre: che cosa suggerisce sulla struttura dei dati?"
+    ],
+    "stages": [
+      {
+        "title": "Scegliere e preparare le variabili",
+        "blocks": [0],
+        "explanation": "Il codice seleziona le colonne numeriche, verifica l’assenza di valori mancanti e la positività delle variabili da trasformare, applica i logaritmi decimali quando la preparazione è logaritmica e poi centra le colonne con scale; la divisione per la deviazione standard avviene in tutte le preparazioni tranne quella dei valori originali. La colonna classe resta fuori dalla matrice.",
+        "observe": "Con i parametri iniziali entrano nell’analisi 72 campioni e 7 variabili."
+      },
+      {
+        "title": "Calcolare le componenti principali",
+        "blocks": [1],
+        "explanation": "prcomp ruota la matrice preparata sulle direzioni di massima varianza: rotation contiene i pesi delle variabili, x le coordinate dei campioni, sdev le deviazioni standard delle componenti. Il segno di ogni componente è arbitrario, per cui il codice lo fissa rendendo positivo il peso maggiore in valore assoluto; quota converte le varianze in percentuali.",
+        "observe": "La prima componente spiega il 65,2% della varianza e la variabile con il peso maggiore è Ca_mgL, con peso 0,455."
+      },
+      {
+        "title": "Formare i gruppi",
+        "blocks": [2],
+        "explanation": "kmeans cerca k centri che minimizzano la somma dei quadrati delle distanze dei campioni dal proprio centro; con nstart = 25 ripete la ricerca da 25 partenze casuali e conserva la soluzione migliore. hclust con method = \"ward.D2\" unisce a ogni passo i due gruppi la cui fusione aumenta meno la varianza interna, e cutree taglia l’albero in k gruppi. I gruppi vengono numerati nell’ordine della loro coordinata media sulla prima componente.",
+        "observe": "I gruppi contengono 22, 26, 24 campioni."
+      },
+      {
+        "title": "Misurare separazione e accordo",
+        "blocks": [3],
+        "explanation": "Per ogni campione la silhouette confronta la distanza media dai campioni del proprio gruppo con quella dal gruppo più vicino. L’indice di Rand corretto conta le coppie di campioni che le due classificazioni trattano allo stesso modo, nello stesso gruppo o in gruppi diversi, e sottrae il valore atteso per una ripartizione casuale: vale 1 per un accordo perfetto e circa 0 per un accordo pari al caso.",
+        "observe": "La silhouette media vale 0,368 e l’indice di Rand corretto 0,615."
+      },
+      {
+        "title": "Riassumere i risultati",
+        "blocks": [4],
+        "explanation": "metric raccoglie le quote di varianza, il numero di componenti necessario per l’80% della varianza, le variabili dominanti delle prime due componenti, la numerosità dei gruppi e le due misure di qualità. La tabella data conserva per ogni campione la classe, le prime due coordinate, il gruppo e la silhouette.",
+        "observe": "Per raggiungere l’80% della varianza servono 2 componenti."
+      },
+      {
+        "title": "Rappresentare componenti, gruppi e profili",
+        "blocks": [5],
+        "explanation": "Il primo grafico riporta i campioni nel piano delle prime due componenti, con il colore del gruppo e la forma della classe; le frecce indicano il peso di ciascuna variabile, e variabili con frecce parallele sono correlate. Il secondo incrocia classi e gruppi. Il terzo descrive ciascun gruppo con la media standardizzata delle variabili, per leggere che cosa distingue un gruppo dagli altri.",
+        "observe": "Pesi positivi di pH, conducibilità, calcio e magnesio e peso negativo del carbonio organico disegnano la prima componente; potassio e fosforo, quasi perpendicolari, formano la seconda. Tutte le torbiere basse ricche occupano un solo gruppo, mentre torbiere alte e basse povere si ripartiscono fra i due gruppi rimanenti."
+      }
+    ],
+    "interpretation": [
+      "La prima componente, con il 65,2% della varianza, è il gradiente dalle torbiere povere alle ricche: pH, conducibilità, calcio e magnesio crescono insieme e il carbonio organico disciolto diminuisce. La seconda, dominata da P_ugL con il potassio quasi alla pari, descrive i nutrienti, indipendenti dal tipo. Con tre gruppi le 24 torbiere basse ricche formano un gruppo a sé, mentre 12 delle 48 torbiere alte e basse povere cadono nel gruppo dell’altro tipo, e l’indice di Rand corretto vale 0,615. Togliendo potassio e fosforo l’indice sale a 0,777, in accordo con l’osservazione di Vitt e Chee sui nutrienti.",
+      "Con due gruppi la silhouette media passa da 0,368 a 0,467: la separazione più netta dei dati isola le torbiere basse ricche dalle altre. Griffiths e colleghi trovarono nel Minnesota una chimica dell’acqua interstiziale simile nelle torbiere alte e nelle basse povere, e ben distinta nelle basse ricche; nel campione di Ione f la vegetazione distingue tre tipi che la chimica separa soltanto in parte.",
+      "Con i valori originali soltanto centrati la prima componente spiega il 97,1% della varianza ed è dominata da conducibilita_uScm, la variabile con la varianza numerica maggiore nelle sue unità di misura: in questa preparazione la direzione principale riflette le unità scelte, mentre la struttura dei campioni resta nascosta. L’indice di Rand corretto scende a 0,38."
+    ],
+    "alternatives": [
+      "L’analisi fattoriale, con factanal, rappresenta le correlazioni con pochi fattori comuni più una varianza specifica di ciascuna variabile; le componenti principali descrivono la varianza totale, errori di misura compresi.",
+      "I modelli di miscela gaussiana, per esempio con il pacchetto mclust, stimano forma e numerosità dei gruppi e confrontano numeri di gruppi diversi con il criterio BIC.",
+      "Per concentrazioni che sommano a un totale, la trasformazione centrata dei log-rapporti del capitolo M17 rimuove il vincolo della somma prima dell’analisi."
+    ],
+    "pitfalls": [
+      "Applicare le componenti principali a variabili nelle unità originali fa dipendere il risultato dalle unità di misura.",
+      "Il segno di una componente è arbitrario: hanno significato soltanto i segni relativi dei pesi.",
+      "k-medie restituisce sempre il numero di gruppi richiesto, anche in dati privi di gruppi; la silhouette e il confronto con informazioni indipendenti ne verificano la consistenza.",
+      "Scegliere il numero di gruppi che massimizza l’accordo con la classificazione nota rende circolare il confronto."
+    ]
+  },
+  "mondo-M08-b": {
+    "introduction": "Quando ogni campione è descritto da molte variabili, l’analisi delle componenti principali cerca le poche direzioni lungo cui i campioni differiscono di più, e il raggruppamento cerca insiemi di campioni simili fra loro. La soluzione prepara le variabili, legge le componenti attraverso i pesi delle variabili, forma i gruppi e li confronta con una classificazione indipendente, che il calcolo non usa.",
+    "hints": [
+      "Se una variabile ha una varianza cento volte maggiore delle altre, quale direzione sceglie la prima componente quando le variabili restano nelle unità originali?",
+      "La classe di ciascun campione non entra nel calcolo dei gruppi: perché il confronto con essa costituisce una verifica indipendente?",
+      "Una silhouette media più alta con due gruppi che con tre: che cosa suggerisce sulla struttura dei dati?"
+    ],
+    "stages": [
+      {
+        "title": "Scegliere e preparare le variabili",
+        "blocks": [0],
+        "explanation": "Il codice seleziona le colonne numeriche, verifica l’assenza di valori mancanti e la positività delle variabili da trasformare, applica i logaritmi decimali quando la preparazione è logaritmica e poi centra le colonne con scale; la divisione per la deviazione standard avviene in tutte le preparazioni tranne quella dei valori originali. La colonna classe resta fuori dalla matrice.",
+        "observe": "Con i parametri iniziali entrano nell’analisi 76 campioni e 8 variabili."
+      },
+      {
+        "title": "Calcolare le componenti principali",
+        "blocks": [1],
+        "explanation": "prcomp ruota la matrice preparata sulle direzioni di massima varianza: rotation contiene i pesi delle variabili, x le coordinate dei campioni, sdev le deviazioni standard delle componenti. Il segno di ogni componente è arbitrario, per cui il codice lo fissa rendendo positivo il peso maggiore in valore assoluto; quota converte le varianze in percentuali.",
+        "observe": "La prima componente spiega il 58,9% della varianza e la variabile con il peso maggiore è Ni_ppm, con peso 0,447."
+      },
+      {
+        "title": "Formare i gruppi",
+        "blocks": [2],
+        "explanation": "kmeans cerca k centri che minimizzano la somma dei quadrati delle distanze dei campioni dal proprio centro; con nstart = 25 ripete la ricerca da 25 partenze casuali e conserva la soluzione migliore. hclust con method = \"ward.D2\" unisce a ogni passo i due gruppi la cui fusione aumenta meno la varianza interna, e cutree taglia l’albero in k gruppi. I gruppi vengono numerati nell’ordine della loro coordinata media sulla prima componente.",
+        "observe": "I gruppi contengono 50, 6, 20 campioni."
+      },
+      {
+        "title": "Misurare separazione e accordo",
+        "blocks": [3],
+        "explanation": "Per ogni campione la silhouette confronta la distanza media dai campioni del proprio gruppo con quella dal gruppo più vicino. L’indice di Rand corretto conta le coppie di campioni che le due classificazioni trattano allo stesso modo, nello stesso gruppo o in gruppi diversi, e sottrae il valore atteso per una ripartizione casuale: vale 1 per un accordo perfetto e circa 0 per un accordo pari al caso.",
+        "observe": "La silhouette media vale 0,544 e l’indice di Rand corretto 0,429."
+      },
+      {
+        "title": "Riassumere i risultati",
+        "blocks": [4],
+        "explanation": "metric raccoglie le quote di varianza, il numero di componenti necessario per l’80% della varianza, le variabili dominanti delle prime due componenti, la numerosità dei gruppi e le due misure di qualità. La tabella data conserva per ogni campione la classe, le prime due coordinate, il gruppo e la silhouette.",
+        "observe": "Per raggiungere l’80% della varianza servono 2 componenti."
+      },
+      {
+        "title": "Rappresentare componenti, gruppi e profili",
+        "blocks": [5],
+        "explanation": "Il primo grafico riporta i campioni nel piano delle prime due componenti, con il colore del gruppo e la forma della classe; le frecce indicano il peso di ciascuna variabile, e variabili con frecce parallele sono correlate. Il secondo incrocia classi e gruppi. Il terzo descrive ciascun gruppo con la media standardizzata delle variabili, per leggere che cosa distingue un gruppo dagli altri.",
+        "observe": "Le frecce di cromo, nichel e vanadio puntano in verso opposto a quelle di rubidio e uranio lungo la prima componente; piombo e zinco salgono lungo la seconda, dove pochi campioni si staccano nettamente dagli altri. Il gruppo di quei campioni contiene substrati diversi."
+      }
+    ],
+    "interpretation": [
+      "La prima componente, con il 58,9% della varianza, oppone cromo, nichel e vanadio a rubidio e uranio: è l’asse fra substrato basaltico e granitico. La seconda raccoglie piombo e zinco ed è determinata dai sedimenti a valle delle miniere. Con tre gruppi questi campioni formano un gruppo proprio, che mescola substrati diversi, mentre graniti e arenarie confluiscono in un unico gruppo: l’indice di Rand corretto vale 0,429.",
+      "Con quattro gruppi i campioni contaminati occupano il gruppo aggiunto, graniti e arenarie si separano e l’indice sale a 0,881; senza piombo e zinco raggiunge 0,958 con tre gruppi. Le due analisi rispondono a domande distinte: il substrato emerge dagli elementi litologici, la contaminazione dalla seconda componente, e i campioni anomali segnalano un processo da interpretare.",
+      "Con i valori originali soltanto centrati la prima componente spiega il 60,4% della varianza ed è dominata da Zn_ppm, la variabile con la varianza numerica maggiore nelle sue unità di misura: in questa preparazione la direzione principale riflette le unità scelte, mentre la struttura dei campioni resta nascosta. L’indice di Rand corretto scende a 0,447."
+    ],
+    "alternatives": [
+      "L’analisi fattoriale, con factanal, rappresenta le correlazioni con pochi fattori comuni più una varianza specifica di ciascuna variabile; le componenti principali descrivono la varianza totale, errori di misura compresi.",
+      "I modelli di miscela gaussiana, per esempio con il pacchetto mclust, stimano forma e numerosità dei gruppi e confrontano numeri di gruppi diversi con il criterio BIC.",
+      "Per concentrazioni che sommano a un totale, la trasformazione centrata dei log-rapporti del capitolo M17 rimuove il vincolo della somma prima dell’analisi."
+    ],
+    "pitfalls": [
+      "Applicare le componenti principali a variabili nelle unità originali fa dipendere il risultato dalle unità di misura.",
+      "Il segno di una componente è arbitrario: hanno significato soltanto i segni relativi dei pesi.",
+      "k-medie restituisce sempre il numero di gruppi richiesto, anche in dati privi di gruppi; la silhouette e il confronto con informazioni indipendenti ne verificano la consistenza.",
+      "Scegliere il numero di gruppi che massimizza l’accordo con la classificazione nota rende circolare il confronto."
+    ]
+  },
+  "mondo-M08-e": {
+    "introduction": "Quando ogni campione è descritto da molte variabili, l’analisi delle componenti principali cerca le poche direzioni lungo cui i campioni differiscono di più, e il raggruppamento cerca insiemi di campioni simili fra loro. La soluzione prepara le variabili, legge le componenti attraverso i pesi delle variabili, forma i gruppi e li confronta con una classificazione indipendente, che il calcolo non usa.",
+    "hints": [
+      "Se una variabile ha una varianza cento volte maggiore delle altre, quale direzione sceglie la prima componente quando le variabili restano nelle unità originali?",
+      "La classe di ciascun campione non entra nel calcolo dei gruppi: perché il confronto con essa costituisce una verifica indipendente?",
+      "Una silhouette media più alta con due gruppi che con tre: che cosa suggerisce sulla struttura dei dati?"
+    ],
+    "stages": [
+      {
+        "title": "Scegliere e preparare le variabili",
+        "blocks": [0],
+        "explanation": "Il codice seleziona le colonne numeriche, verifica l’assenza di valori mancanti e la positività delle variabili da trasformare, applica i logaritmi decimali quando la preparazione è logaritmica e poi centra le colonne con scale; la divisione per la deviazione standard avviene in tutte le preparazioni tranne quella dei valori originali. La colonna classe resta fuori dalla matrice.",
+        "observe": "Con i parametri iniziali entrano nell’analisi 64 campioni e 7 variabili."
+      },
+      {
+        "title": "Calcolare le componenti principali",
+        "blocks": [1],
+        "explanation": "prcomp ruota la matrice preparata sulle direzioni di massima varianza: rotation contiene i pesi delle variabili, x le coordinate dei campioni, sdev le deviazioni standard delle componenti. Il segno di ogni componente è arbitrario, per cui il codice lo fissa rendendo positivo il peso maggiore in valore assoluto; quota converte le varianze in percentuali.",
+        "observe": "La prima componente spiega il 48,4% della varianza e la variabile con il peso maggiore è area_km2, con peso 0,526."
+      },
+      {
+        "title": "Formare i gruppi",
+        "blocks": [2],
+        "explanation": "kmeans cerca k centri che minimizzano la somma dei quadrati delle distanze dei campioni dal proprio centro; con nstart = 25 ripete la ricerca da 25 partenze casuali e conserva la soluzione migliore. hclust con method = \"ward.D2\" unisce a ogni passo i due gruppi la cui fusione aumenta meno la varianza interna, e cutree taglia l’albero in k gruppi. I gruppi vengono numerati nell’ordine della loro coordinata media sulla prima componente.",
+        "observe": "I gruppi contengono 37, 27 campioni."
+      },
+      {
+        "title": "Misurare separazione e accordo",
+        "blocks": [3],
+        "explanation": "Per ogni campione la silhouette confronta la distanza media dai campioni del proprio gruppo con quella dal gruppo più vicino. L’indice di Rand corretto conta le coppie di campioni che le due classificazioni trattano allo stesso modo, nello stesso gruppo o in gruppi diversi, e sottrae il valore atteso per una ripartizione casuale: vale 1 per un accordo perfetto e circa 0 per un accordo pari al caso.",
+        "observe": "La silhouette media vale 0,279 e l’indice di Rand corretto −0,0147."
+      },
+      {
+        "title": "Riassumere i risultati",
+        "blocks": [4],
+        "explanation": "metric raccoglie le quote di varianza, il numero di componenti necessario per l’80% della varianza, le variabili dominanti delle prime due componenti, la numerosità dei gruppi e le due misure di qualità. La tabella data conserva per ogni campione la classe, le prime due coordinate, il gruppo e la silhouette.",
+        "observe": "Per raggiungere l’80% della varianza servono 3 componenti."
+      },
+      {
+        "title": "Rappresentare componenti, gruppi e profili",
+        "blocks": [5],
+        "explanation": "Il primo grafico riporta i campioni nel piano delle prime due componenti, con il colore del gruppo e la forma della classe; le frecce indicano il peso di ciascuna variabile, e variabili con frecce parallele sono correlate. Il secondo incrocia classi e gruppi. Il terzo descrive ciascun gruppo con la media standardizzata delle variabili, per leggere che cosa distingue un gruppo dagli altri.",
+        "observe": "Area, lunghezza e rilievo puntano lungo la prima componente, densità di drenaggio e frequenza delle aste lungo la seconda. I due gruppi di k-medie si dividono lungo la prima componente, e la tabella mostra argille e sabbie ripartite in modo simile fra i due gruppi."
+      }
+    ],
+    "interpretation": [
+      "La prima componente, con il 48,4% della varianza, è dominata da area, lunghezza e rilievo, con la circolarità in verso opposto: descrive la dimensione dei bacini, che varia con continuità e indipendentemente dal substrato. Densità di drenaggio e frequenza delle aste definiscono la seconda componente. Con tutte le variabili k-medie separa i bacini grandi dai piccoli e l’indice di Rand corretto vale −0,0147, un accordo pari a quello del caso.",
+      "Senza le misure di dimensione la stessa procedura ritrova i due substrati, con indice di Rand corretto 1; il legame di Ward sulle stesse variabili raggiunge 0,818. La prima componente descrive la direzione di massima varianza, che in questo campione corrisponde alla dimensione dei bacini: l’informazione sul substrato si trova nella seconda, come suggeriscono i rapporti indipendenti dalla scala di Strahler.",
+      "Con i valori originali soltanto centrati la prima componente spiega il 98,5% della varianza ed è dominata da area_km2, la variabile con la varianza numerica maggiore nelle sue unità di misura: in questa preparazione la direzione principale riflette le unità scelte, mentre la struttura dei campioni resta nascosta. L’indice di Rand corretto scende a −0,0116."
+    ],
+    "alternatives": [
+      "L’analisi fattoriale, con factanal, rappresenta le correlazioni con pochi fattori comuni più una varianza specifica di ciascuna variabile; le componenti principali descrivono la varianza totale, errori di misura compresi.",
+      "I modelli di miscela gaussiana, per esempio con il pacchetto mclust, stimano forma e numerosità dei gruppi e confrontano numeri di gruppi diversi con il criterio BIC.",
+      "Per concentrazioni che sommano a un totale, la trasformazione centrata dei log-rapporti del capitolo M17 rimuove il vincolo della somma prima dell’analisi."
+    ],
+    "pitfalls": [
+      "Applicare le componenti principali a variabili nelle unità originali fa dipendere il risultato dalle unità di misura.",
+      "Il segno di una componente è arbitrario: hanno significato soltanto i segni relativi dei pesi.",
+      "k-medie restituisce sempre il numero di gruppi richiesto, anche in dati privi di gruppi; la silhouette e il confronto con informazioni indipendenti ne verificano la consistenza.",
+      "Scegliere il numero di gruppi che massimizza l’accordo con la classificazione nota rende circolare il confronto."
+    ]
   }
 }

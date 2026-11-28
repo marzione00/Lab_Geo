@@ -169,3 +169,29 @@ generatori$M06 <- function(g) {
   data.frame(sito = rep(sprintf('S%02d', seq_len(g$n)), 2), metodo = rep(c(g$nome_a, g$nome_b), each = g$n),
              valore = round(c(a, b), g$cifre))
 }
+
+# M08 · Campioni descritti da più variabili, con la classe assegnata sul terreno. Ogni campione ha una posizione
+# g lungo un gradiente latente (normale con media 'centro' e deviazione standard 'sd_g' del proprio gruppo) e un
+# secondo fattore h, normale standard e indipendente dal gruppo. Variabile j = a + b g + c h + scarto di gruppo
+# + errore normale con deviazione standard s; le variabili con log = TRUE sono 10 elevato a questo valore.
+# Una frazione 'anomali' di campioni riceve uno spostamento uniforme fra 'salto_min' e 'salto_max' sul fattore
+# h, come i sedimenti a valle di una miniera abbandonata.
+generatori$M08 <- function(g) {
+  ng <- unlist(g$n)
+  k <- rep(seq_along(ng), ng)
+  pos <- rnorm(length(k), unlist(g$centro)[k], unlist(g$sd_g)[k])
+  h <- rnorm(length(k))
+  if (!is.null(g$anomali)) {
+    a <- runif(length(k)) < g$anomali
+    h[a] <- h[a] + runif(sum(a), g$salto_min, g$salto_max)
+  }
+  cols <- lapply(g$variabili, function(v) {
+    x <- v$a + v$b * pos + v$c * h + rnorm(length(k), 0, v$s)
+    if (!is.null(v$gruppo)) x <- x + unlist(v$gruppo)[k]
+    if (isTRUE(v$log)) signif(10^x, v$cifre) else round(x, v$cifre)
+  })
+  names(cols) <- vapply(g$variabili, function(v) v$nome, '')
+  d <- data.frame(classe = unlist(g$gruppi)[k], cols, check.names = FALSE)
+  d <- d[sample(nrow(d)), ]
+  data.frame(campione = sprintf('%s%02d', g$prefisso, seq_len(nrow(d))), d, check.names = FALSE, row.names = NULL)
+}
