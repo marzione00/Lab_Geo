@@ -3779,5 +3779,201 @@
       "Dimenticare l’esposizione: unità più grandi o osservate più a lungo raccolgono più eventi, e il confronto fra gruppi può invertirsi.",
       "Leggere gli intervalli del modello di Poisson quando il parametro di dispersione è molto maggiore di 1: la precisione risulta sovrastimata."
     ]
+  },
+  "mondo-M21-b": {
+    "introduction": "Con pochi eventi la stima locale di un tasso o di una proporzione è molto incerta. La soluzione costruisce una distribuzione a priori uniforme, di Jeffreys o ricavata da unità analoghe, la aggiorna con i dati locali in forma chiusa, su una griglia o con l’algoritmo di Metropolis, controlla con la distribuzione predittiva a priori se dati e analoghe sono compatibili e calcola la probabilità di nuovi eventi tenendo conto dell’incertezza sul parametro.",
+    "hints": [
+      "Quanti eventi, o quante prove, vale una distribuzione a priori gamma o beta con parametri noti?",
+      "Che cosa cambia fra la probabilità di un nuovo evento calcolata con la stima puntuale e quella calcolata con la distribuzione predittiva?",
+      "Come si riconosce che i dati locali sono improbabili sotto la distribuzione a priori scelta?"
+    ],
+    "stages": [
+      {
+        "title": "Separare unità analoghe e locali",
+        "blocks": [0],
+        "explanation": "Il codice verifica colonne, conteggi non negativi ed esposizioni positive, controlla che per le proporzioni gli eventi non superino le prove e separa le unità analoghe dalle locali, sommando eventi ed esposizioni di queste ultime.",
+        "observe": "Le unità analoghe sono 12."
+      },
+      {
+        "title": "Costruire la distribuzione a priori",
+        "blocks": [1],
+        "explanation": "Con le unità analoghe il codice calcola media e varianza delle stime, sottrae la varianza attesa per il solo campionamento e ricava i parametri della gamma o della beta con il metodo dei momenti; il peso li moltiplica entrambi, conservando la media e riducendo l’informazione, in analogia con la distribuzione a priori a potenza di J. G. Ibrahim e M.-H. Chen. La distribuzione uniforme e quella di Jeffreys contengono pochissima informazione. I parametri a posteriori si ottengono sommando eventi ed esposizione.",
+        "observe": "Con i parametri iniziali la distribuzione a priori ha media 0,02 e informazione equivalente a 122 anni."
+      },
+      {
+        "title": "Calcolare la distribuzione a posteriori e la predittiva",
+        "blocks": [2],
+        "explanation": "In forma chiusa media e quantili derivano dalla gamma o dalla beta. La griglia valuta distribuzione a priori per verosimiglianza su 2000 valori e normalizza; l’algoritmo di Metropolis propone passi casuali sul logaritmo del tasso o sul logit della proporzione, li accetta con la probabilità data dal rapporto delle densità e scarta il primo decimo della catena. La distribuzione predittiva è binomiale negativa per i tassi e beta-binomiale per le proporzioni. La stessa distribuzione, calcolata con la distribuzione a priori al posto di quella a posteriori, dà la probabilità di un risultato almeno così lontano dal centro, secondo l’idea di controllo predittivo di G. E. P. Box.",
+        "observe": "Con i parametri iniziali la media a posteriori vale 0,0163."
+      },
+      {
+        "title": "Rappresentare distribuzioni e predizioni",
+        "blocks": [3],
+        "explanation": "Il primo grafico sovrappone distribuzione a priori, verosimiglianza normalizzata e distribuzione a posteriori, con l’area dell’intervallo al 95% e, con l’algoritmo di Metropolis, l’istogramma dei campioni. Il secondo confronta le stime delle unità analoghe con i dati locali e con la distribuzione a posteriori. Il terzo mette a confronto la distribuzione predittiva con quella che si otterrebbe trattando la stima puntuale come valore esatto.",
+        "observe": "Nel primo grafico distribuzione a priori e verosimiglianza hanno forme simili e la distribuzione a posteriori, più stretta, cade fra le due; nel secondo le città analoghe coprono tassi da 0 a circa 0,06 piene all’anno e i dati locali stanno nella fascia a priori; nel terzo la distribuzione predittiva assegna a una o più piene una probabilità maggiore di quella della stima puntuale."
+      }
+    ],
+    "interpretation": [
+      "Con la distribuzione a priori dalle analoghe, di media 0,02 piene all’anno e informazione equivalente a 122 anni di archivio, la media a posteriori vale 0,0163 piene all’anno, fra la stima locale di 0,0133 e la media delle analoghe, con intervallo al 95% da 0,00486 a 0,0347. La probabilità di almeno una piena in 30 anni vale 0,372, contro 0,33 con la stima puntuale: la distribuzione predittiva tiene conto dell’incertezza sul tasso e assegna più probabilità ai periodi con più piene.",
+      "Con due soli eventi la scelta della distribuzione a priori pesa: la media a posteriori vale 0,02 con la distribuzione uniforme e 0,0167 con quella di Jeffreys, e la probabilità di almeno una piena in 30 anni 0,421 e 0,366. La distribuzione uniforme sul tasso equivale ad aggiungere un evento ai dati e quella di Jeffreys mezzo evento; le analoghe aggiungono 122 anni di osservazioni regionali con una media vicina al valore del generatore.",
+      "Con l’algoritmo di Metropolis e 500 iterazioni lo scarto dalla media esatta vale −0,64% e l’intervallo va da 0,00575 a 0,0308, contro i limiti esatti 0,00486 e 0,0347; con 20000 iterazioni i limiti diventano 0,00499 e 0,0345. Il tasso di accettazione, 0,45, è vicino al valore 0,44 che A. Gelman, G. O. Roberts e W. R. Gilks indicano come il più efficiente in una dimensione; i quantili estremi richiedono comunque molte più iterazioni della media."
+    ],
+    "alternatives": [
+      "Un modello gerarchico stima insieme le unità analoghe e quella locale, per esempio con i pacchetti brms o rstanarm, e propaga l’incertezza sui parametri della distribuzione fra le unità.",
+      "La distribuzione a priori a potenza di Ibrahim e Chen pesa direttamente la verosimiglianza dei dati storici con un esponente fra 0 e 1, che può anche essere stimato.",
+      "Gli intervalli di Clopper-Pearson e quelli esatti per un tasso di Poisson danno limiti frequentisti anche con zero eventi."
+    ],
+    "pitfalls": [
+      "Usare la stima puntuale per prevedere nuovi eventi: con pochi dati la distribuzione predittiva è più larga e, con zero eventi osservati, assegna una probabilità positiva a eventi futuri.",
+      "Scegliere una distribuzione a priori informativa senza controllare che i dati locali siano compatibili con essa.",
+      "Usare poche iterazioni dell’algoritmo di Metropolis e leggere code e quantili estremi come se fossero esatti."
+    ]
+  },
+  "mondo-M21-c": {
+    "introduction": "Con pochi eventi la stima locale di un tasso o di una proporzione è molto incerta. La soluzione costruisce una distribuzione a priori uniforme, di Jeffreys o ricavata da unità analoghe, la aggiorna con i dati locali in forma chiusa, su una griglia o con l’algoritmo di Metropolis, controlla con la distribuzione predittiva a priori se dati e analoghe sono compatibili e calcola la probabilità di nuovi eventi tenendo conto dell’incertezza sul parametro.",
+    "hints": [
+      "Quanti eventi, o quante prove, vale una distribuzione a priori gamma o beta con parametri noti?",
+      "Che cosa cambia fra la probabilità di un nuovo evento calcolata con la stima puntuale e quella calcolata con la distribuzione predittiva?",
+      "Come si riconosce che i dati locali sono improbabili sotto la distribuzione a priori scelta?"
+    ],
+    "stages": [
+      {
+        "title": "Separare unità analoghe e locali",
+        "blocks": [0],
+        "explanation": "Il codice verifica colonne, conteggi non negativi ed esposizioni positive, controlla che per le proporzioni gli eventi non superino le prove e separa le unità analoghe dalle locali, sommando eventi ed esposizioni di queste ultime.",
+        "observe": "Le unità analoghe sono 12."
+      },
+      {
+        "title": "Costruire la distribuzione a priori",
+        "blocks": [1],
+        "explanation": "Con le unità analoghe il codice calcola media e varianza delle stime, sottrae la varianza attesa per il solo campionamento e ricava i parametri della gamma o della beta con il metodo dei momenti; il peso li moltiplica entrambi, conservando la media e riducendo l’informazione, in analogia con la distribuzione a priori a potenza di J. G. Ibrahim e M.-H. Chen. La distribuzione uniforme e quella di Jeffreys contengono pochissima informazione. I parametri a posteriori si ottengono sommando eventi ed esposizione.",
+        "observe": "Con i parametri iniziali la distribuzione a priori ha media 0,491 e informazione equivalente a 6,99 ka."
+      },
+      {
+        "title": "Calcolare la distribuzione a posteriori e la predittiva",
+        "blocks": [2],
+        "explanation": "In forma chiusa media e quantili derivano dalla gamma o dalla beta. La griglia valuta distribuzione a priori per verosimiglianza su 2000 valori e normalizza; l’algoritmo di Metropolis propone passi casuali sul logaritmo del tasso o sul logit della proporzione, li accetta con la probabilità data dal rapporto delle densità e scarta il primo decimo della catena. La distribuzione predittiva è binomiale negativa per i tassi e beta-binomiale per le proporzioni. La stessa distribuzione, calcolata con la distribuzione a priori al posto di quella a posteriori, dà la probabilità di un risultato almeno così lontano dal centro, secondo l’idea di controllo predittivo di G. E. P. Box.",
+        "observe": "Con i parametri iniziali la media a posteriori vale 1,39."
+      },
+      {
+        "title": "Rappresentare distribuzioni e predizioni",
+        "blocks": [3],
+        "explanation": "Il primo grafico sovrappone distribuzione a priori, verosimiglianza normalizzata e distribuzione a posteriori, con l’area dell’intervallo al 95% e, con l’algoritmo di Metropolis, l’istogramma dei campioni. Il secondo confronta le stime delle unità analoghe con i dati locali e con la distribuzione a posteriori. Il terzo mette a confronto la distribuzione predittiva con quella che si otterrebbe trattando la stima puntuale come valore esatto.",
+        "observe": "Nel primo grafico la distribuzione a priori e la verosimiglianza quasi non si sovrappongono, e la distribuzione a posteriori cade fra le due, lontana da entrambe; nel secondo i dati locali stanno a destra di tutti i segmenti analoghi e fuori dalla fascia a priori."
+      }
+    ],
+    "interpretation": [
+      "Con peso 1 la distribuzione a priori dei segmenti analoghi ha media 0,491 eventi ogni mille anni e vale quanto 6,99 mila anni di registro, più del registro locale; la media a posteriori, 1,39 eventi ogni mille anni, è circa la metà della stima locale, 2,71. La probabilità a priori di un risultato così estremo vale però 0,0012: 13 torbiditi in 4800 anni sono quasi incompatibili con la distribuzione delle analoghe, e la media a posteriori risulta lontana sia dalla stima locale sia dal valore di 2,4 del generatore.",
+      "Riducendo il peso a 0,3 la media a posteriori sale a 2,03 e con peso 0,1 a 2,43, vicina al valore del generatore, mentre la probabilità a priori di un risultato così estremo sale a 0,019 e 0,075. La probabilità di almeno un grande terremoto in 100 anni passa da 0,13 con peso 1 a 0,214 con peso 0,1: una distribuzione a priori in conflitto con i dati riduce di circa il 40% la stima della pericolosità.",
+      "Con la distribuzione a priori di Jeffreys la media a posteriori, 2,81, e l’intervallo al 95%, da 1,52 a 4,5, dipendono quasi soltanto dal registro locale. Come nella Cascadia, segmenti dello stesso margine possono avere frequenze diverse: la scambiabilità con le analoghe va verificata prima di usarle, e un modello gerarchico può stimare quanto il segmento locale si discosti dagli altri."
+    ],
+    "alternatives": [
+      "Un modello gerarchico stima insieme le unità analoghe e quella locale, per esempio con i pacchetti brms o rstanarm, e propaga l’incertezza sui parametri della distribuzione fra le unità.",
+      "La distribuzione a priori a potenza di Ibrahim e Chen pesa direttamente la verosimiglianza dei dati storici con un esponente fra 0 e 1, che può anche essere stimato.",
+      "Gli intervalli di Clopper-Pearson e quelli esatti per un tasso di Poisson danno limiti frequentisti anche con zero eventi."
+    ],
+    "pitfalls": [
+      "Usare la stima puntuale per prevedere nuovi eventi: con pochi dati la distribuzione predittiva è più larga e, con zero eventi osservati, assegna una probabilità positiva a eventi futuri.",
+      "Scegliere una distribuzione a priori informativa senza controllare che i dati locali siano compatibili con essa.",
+      "Usare poche iterazioni dell’algoritmo di Metropolis e leggere code e quantili estremi come se fossero esatti."
+    ]
+  },
+  "mondo-M21-d": {
+    "introduction": "Con pochi eventi la stima locale di un tasso o di una proporzione è molto incerta. La soluzione costruisce una distribuzione a priori uniforme, di Jeffreys o ricavata da unità analoghe, la aggiorna con i dati locali in forma chiusa, su una griglia o con l’algoritmo di Metropolis, controlla con la distribuzione predittiva a priori se dati e analoghe sono compatibili e calcola la probabilità di nuovi eventi tenendo conto dell’incertezza sul parametro.",
+    "hints": [
+      "Quanti eventi, o quante prove, vale una distribuzione a priori gamma o beta con parametri noti?",
+      "Che cosa cambia fra la probabilità di un nuovo evento calcolata con la stima puntuale e quella calcolata con la distribuzione predittiva?",
+      "Come si riconosce che i dati locali sono improbabili sotto la distribuzione a priori scelta?"
+    ],
+    "stages": [
+      {
+        "title": "Separare unità analoghe e locali",
+        "blocks": [0],
+        "explanation": "Il codice verifica colonne, conteggi non negativi ed esposizioni positive, controlla che per le proporzioni gli eventi non superino le prove e separa le unità analoghe dalle locali, sommando eventi ed esposizioni di queste ultime.",
+        "observe": "Le unità analoghe sono 16."
+      },
+      {
+        "title": "Costruire la distribuzione a priori",
+        "blocks": [1],
+        "explanation": "Con le unità analoghe il codice calcola media e varianza delle stime, sottrae la varianza attesa per il solo campionamento e ricava i parametri della gamma o della beta con il metodo dei momenti; il peso li moltiplica entrambi, conservando la media e riducendo l’informazione, in analogia con la distribuzione a priori a potenza di J. G. Ibrahim e M.-H. Chen. La distribuzione uniforme e quella di Jeffreys contengono pochissima informazione. I parametri a posteriori si ottengono sommando eventi ed esposizione.",
+        "observe": "Con i parametri iniziali la distribuzione a priori ha media 0,202 e informazione equivalente a 34 alberi."
+      },
+      {
+        "title": "Calcolare la distribuzione a posteriori e la predittiva",
+        "blocks": [2],
+        "explanation": "In forma chiusa media e quantili derivano dalla gamma o dalla beta. La griglia valuta distribuzione a priori per verosimiglianza su 2000 valori e normalizza; l’algoritmo di Metropolis propone passi casuali sul logaritmo del tasso o sul logit della proporzione, li accetta con la probabilità data dal rapporto delle densità e scarta il primo decimo della catena. La distribuzione predittiva è binomiale negativa per i tassi e beta-binomiale per le proporzioni. La stessa distribuzione, calcolata con la distribuzione a priori al posto di quella a posteriori, dà la probabilità di un risultato almeno così lontano dal centro, secondo l’idea di controllo predittivo di G. E. P. Box.",
+        "observe": "Con i parametri iniziali la media a posteriori vale 0,28."
+      },
+      {
+        "title": "Rappresentare distribuzioni e predizioni",
+        "blocks": [3],
+        "explanation": "Il primo grafico sovrappone distribuzione a priori, verosimiglianza normalizzata e distribuzione a posteriori, con l’area dell’intervallo al 95% e, con l’algoritmo di Metropolis, l’istogramma dei campioni. Il secondo confronta le stime delle unità analoghe con i dati locali e con la distribuzione a posteriori. Il terzo mette a confronto la distribuzione predittiva con quella che si otterrebbe trattando la stima puntuale come valore esatto.",
+        "observe": "Nel primo grafico la distribuzione a posteriori sta fra la distribuzione a priori e la verosimiglianza, più vicina alla prima; nel secondo i dati locali superano tutti i boschi analoghi e la media a posteriori rientra nella fascia a priori; nel terzo la distribuzione predittiva concentra la probabilità su uno o due alberi, quella della stima puntuale su due o tre."
+      }
+    ],
+    "interpretation": [
+      "La stima locale vale 0,5, mentre la distribuzione a priori dei boschi analoghi ha media 0,202 e vale quanto 34 alberi, quasi il triplo dei 12 campionati. La media a posteriori, 0,28, è la media delle due stime pesata con queste informazioni, e l’intervallo al 95% va da 0,161 a 0,417; la probabilità a priori di un risultato così estremo, 0,081, indica un risultato alto e ancora compatibile con le analoghe.",
+      "Con la distribuzione uniforme la media a posteriori vale 0,5, uguale alla stima locale, e con peso 0,25 vale 0,377. Il generatore assegna al bosco locale una frazione di 0,22: le analoghe avvicinano la stima al valore vero, perché qui il bosco locale è simile agli altri e i 6 alberi su 12 derivano in parte dal caso. La probabilità a posteriori di superare 0,3 passa da 0,938 con la distribuzione uniforme a 0,365 con le analoghe.",
+      "La griglia riproduce la forma chiusa, con media 0,28 e limiti 0,161 e 0,417. L’algoritmo di Metropolis con 5000 iterazioni dà una media di 0,28, con uno scarto dalla forma chiusa pari a 0,16% e un tasso di accettazione di 0,45: il passo proporzionale a 2,4 deviazioni standard segue la regola di A. Gelman, G. O. Roberts e W. R. Gilks per una dimensione."
+    ],
+    "alternatives": [
+      "Un modello gerarchico stima insieme le unità analoghe e quella locale, per esempio con i pacchetti brms o rstanarm, e propaga l’incertezza sui parametri della distribuzione fra le unità.",
+      "La distribuzione a priori a potenza di Ibrahim e Chen pesa direttamente la verosimiglianza dei dati storici con un esponente fra 0 e 1, che può anche essere stimato.",
+      "Gli intervalli di Clopper-Pearson e quelli esatti per un tasso di Poisson danno limiti frequentisti anche con zero eventi."
+    ],
+    "pitfalls": [
+      "Usare la stima puntuale per prevedere nuovi eventi: con pochi dati la distribuzione predittiva è più larga e, con zero eventi osservati, assegna una probabilità positiva a eventi futuri.",
+      "Scegliere una distribuzione a priori informativa senza controllare che i dati locali siano compatibili con essa.",
+      "Usare poche iterazioni dell’algoritmo di Metropolis e leggere code e quantili estremi come se fossero esatti."
+    ]
+  },
+  "mondo-M21-f": {
+    "introduction": "Con pochi eventi la stima locale di un tasso o di una proporzione è molto incerta. La soluzione costruisce una distribuzione a priori uniforme, di Jeffreys o ricavata da unità analoghe, la aggiorna con i dati locali in forma chiusa, su una griglia o con l’algoritmo di Metropolis, controlla con la distribuzione predittiva a priori se dati e analoghe sono compatibili e calcola la probabilità di nuovi eventi tenendo conto dell’incertezza sul parametro.",
+    "hints": [
+      "Quanti eventi, o quante prove, vale una distribuzione a priori gamma o beta con parametri noti?",
+      "Che cosa cambia fra la probabilità di un nuovo evento calcolata con la stima puntuale e quella calcolata con la distribuzione predittiva?",
+      "Come si riconosce che i dati locali sono improbabili sotto la distribuzione a priori scelta?"
+    ],
+    "stages": [
+      {
+        "title": "Separare unità analoghe e locali",
+        "blocks": [0],
+        "explanation": "Il codice verifica colonne, conteggi non negativi ed esposizioni positive, controlla che per le proporzioni gli eventi non superino le prove e separa le unità analoghe dalle locali, sommando eventi ed esposizioni di queste ultime.",
+        "observe": "Le unità analoghe sono 14."
+      },
+      {
+        "title": "Costruire la distribuzione a priori",
+        "blocks": [1],
+        "explanation": "Con le unità analoghe il codice calcola media e varianza delle stime, sottrae la varianza attesa per il solo campionamento e ricava i parametri della gamma o della beta con il metodo dei momenti; il peso li moltiplica entrambi, conservando la media e riducendo l’informazione, in analogia con la distribuzione a priori a potenza di J. G. Ibrahim e M.-H. Chen. La distribuzione uniforme e quella di Jeffreys contengono pochissima informazione. I parametri a posteriori si ottengono sommando eventi ed esposizione.",
+        "observe": "Con i parametri iniziali la distribuzione a priori ha media 0,325 e informazione equivalente a 4,19 pozzi."
+      },
+      {
+        "title": "Calcolare la distribuzione a posteriori e la predittiva",
+        "blocks": [2],
+        "explanation": "In forma chiusa media e quantili derivano dalla gamma o dalla beta. La griglia valuta distribuzione a priori per verosimiglianza su 2000 valori e normalizza; l’algoritmo di Metropolis propone passi casuali sul logaritmo del tasso o sul logit della proporzione, li accetta con la probabilità data dal rapporto delle densità e scarta il primo decimo della catena. La distribuzione predittiva è binomiale negativa per i tassi e beta-binomiale per le proporzioni. La stessa distribuzione, calcolata con la distribuzione a priori al posto di quella a posteriori, dà la probabilità di un risultato almeno così lontano dal centro, secondo l’idea di controllo predittivo di G. E. P. Box.",
+        "observe": "Con i parametri iniziali la media a posteriori vale 0,103."
+      },
+      {
+        "title": "Rappresentare distribuzioni e predizioni",
+        "blocks": [3],
+        "explanation": "Il primo grafico sovrappone distribuzione a priori, verosimiglianza normalizzata e distribuzione a posteriori, con l’area dell’intervallo al 95% e, con l’algoritmo di Metropolis, l’istogramma dei campioni. Il secondo confronta le stime delle unità analoghe con i dati locali e con la distribuzione a posteriori. Il terzo mette a confronto la distribuzione predittiva con quella che si otterrebbe trattando la stima puntuale come valore esatto.",
+        "observe": "Nel primo grafico la verosimiglianza decresce da zero, la distribuzione a posteriori ha il massimo vicino a 0,03 e la distribuzione a priori è larga; nel secondo i villaggi analoghi coprono frazioni da circa 0,05 a oltre 0,7 e il villaggio locale ha la stima più bassa; nel terzo la stima puntuale assegna probabilità 1 all’assenza di pozzi oltre la soglia."
+      }
+    ],
+    "interpretation": [
+      "La stima di massima verosimiglianza vale 0, e con essa la probabilità che almeno uno di 10 nuovi pozzi superi la soglia risulta 0. Nove pozzi senza superamenti sono però compatibili con frazioni ben diverse da zero: la regola del tre di Hanley e Lippman-Hand dà un limite superiore di circa 3/9 = 0,33, e con la distribuzione a priori uniforme il limite superiore a posteriori al 95% vale 0,308.",
+      "La media a posteriori vale 0,0909 con la distribuzione a priori uniforme, 0,05 con quella di Jeffreys e 0,103 con le analoghe, che hanno media 0,325 e valgono appena 4,19 pozzi, perché i villaggi differiscono molto fra loro. La probabilità che almeno uno di 10 nuovi pozzi superi la soglia vale rispettivamente 0,5, 0,307 e 0,562: con zero eventi la distribuzione a priori decide gran parte della risposta.",
+      "Con peso 0,25 le analoghe valgono circa un pozzo, la media a posteriori scende a 0,0339 e la probabilità per 10 nuovi pozzi a 0,219. Con la sua frazione di 0,05 il generatore implica una probabilità di 0,40: nessuna scelta la individua con precisione, perché nove pozzi senza superamenti contengono poca informazione, e la distribuzione a priori adottata va dichiarata insieme al risultato."
+    ],
+    "alternatives": [
+      "Un modello gerarchico stima insieme le unità analoghe e quella locale, per esempio con i pacchetti brms o rstanarm, e propaga l’incertezza sui parametri della distribuzione fra le unità.",
+      "La distribuzione a priori a potenza di Ibrahim e Chen pesa direttamente la verosimiglianza dei dati storici con un esponente fra 0 e 1, che può anche essere stimato.",
+      "Gli intervalli di Clopper-Pearson e quelli esatti per un tasso di Poisson danno limiti frequentisti anche con zero eventi."
+    ],
+    "pitfalls": [
+      "Usare la stima puntuale per prevedere nuovi eventi: con pochi dati la distribuzione predittiva è più larga e, con zero eventi osservati, assegna una probabilità positiva a eventi futuri.",
+      "Scegliere una distribuzione a priori informativa senza controllare che i dati locali siano compatibili con essa.",
+      "Usare poche iterazioni dell’algoritmo di Metropolis e leggere code e quantili estremi come se fossero esatti."
+    ]
   }
 }

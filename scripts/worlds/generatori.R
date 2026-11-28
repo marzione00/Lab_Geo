@@ -483,3 +483,19 @@ generatori$M20 <- function(g) {
   data.frame(unita = sprintf("%s%03d", g$prefisso, seq_len(n)), conteggio = rpois(n, mu), esposizione = esp, x = x,
              gruppo = ifelse(gr == 1, g$gruppi[[2]], g$gruppi[[1]]))
 }
+
+# M21 · Inferenza bayesiana: unità analoghe con parametro estratto da una gamma (tassi, media e forma) o da una
+# beta (proporzioni, media e concentrazione), esposizioni o prove uniformi e conteggi di Poisson o binomiali;
+# unità locali con un parametro proprio e le esposizioni indicate. Righe in ordine casuale.
+generatori$M21 <- function(g) {
+  na <- g$n_analoghi
+  tasso <- g$tipo == "tasso"
+  esp <- round(runif(na, g$esp[[1]], g$esp[[2]]), g$cifre)
+  th <- if (tasso) rgamma(na, g$forma, g$forma / g$media) else rbeta(na, g$media * g$conc, (1 - g$media) * g$conc)
+  el <- unlist(g$esp_locale)
+  y <- c(if (tasso) rpois(na, th * esp) else rbinom(na, esp, th),
+         if (tasso) rpois(length(el), g$theta_locale * el) else rbinom(length(el), el, g$theta_locale))
+  d <- data.frame(unita = c(sprintf("%s%02d", g$prefisso, seq_len(na)), sprintf("%s%d", g$prefisso_locale, seq_along(el))),
+                  eventi = y, prove = c(esp, el), fonte = rep(unlist(g$fonti), c(na, length(el))))
+  d[sample(nrow(d)), ]
+}
