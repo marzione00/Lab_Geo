@@ -1,0 +1,187 @@
+Terremoti e sollevamento del suolo nella caldera di Tiche c
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Molte grandezze geologiche sono conteggi: frane, crateri, terremoti, fulmini. La soluzione confronta un modello lineare con il modello di Poisson con legame logaritmico, introduce l’esposizione come offset, misura la sovradispersione con il parametro di Pearson, la corregge con il modello di quasi-Poisson e verifica l’adattamento con i residui e con le frequenze dei conteggi.
+
+
+
+SUGGERIMENTI
+
+1. Perché un conteggio osservato su un’area doppia tende a essere doppio, e come si porta questa proporzionalità nel modello senza stimare un coefficiente?
+
+2. Che cosa significa un coefficiente in un modello con legame logaritmico, e perché lo si riporta come rapporto fra tassi?
+
+3. Se la varianza dei conteggi supera la media, quali conclusioni del modello di Poisson diventano troppo ottimistiche?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Controllare i conteggi
+
+Il codice verifica le colonne, controlla che i conteggi siano non negativi, le esposizioni positive e i gruppi fra i due previsti, e raccoglie le variabili in una tabella con nomi brevi.
+
+
+
+# Terremoti vulcano-tettonici registrati ogni giorno nei due settori della caldera: per ogni unità il conteggio, l'esposizione in ore, la velocità di sollevamento del suolo e il settore.
+d <- observations
+stopifnot(all(c("terremoti", "ore_rete", "sollevamento_mm_giorno", "settore") %in% names(d)), all(d$terremoti >= 0), all(d$ore_rete > 0),
+          all(d$settore %in% c("centrale", "periferico")))
+dd <- data.frame(y = d$terremoti, e = d$ore_rete, x = d$sollevamento_mm_giorno, g = factor(d$settore, c("centrale", "periferico")))
+
+
+
+Il file contiene 160 unità con 609 eventi in tutto.
+
+
+
+2. Stimare il modello
+
+Con il modello lineare lm stima i coefficienti con i minimi quadrati sui conteggi, oppure sui tassi quando l’esposizione è considerata. Con i modelli di Poisson e di quasi-Poisson glm usa il legame logaritmico e aggiunge offset(log(e)), un termine con coefficiente fissato a 1 che trasforma il modello del conteggio in un modello del tasso. Il modello ridotto contiene soltanto il gruppo.
+
+
+
+# Modello lineare sui conteggi o sui tassi, oppure modello con legame logaritmico e varianza di Poisson,
+# con dispersione fissata a 1 o stimata; l'esposizione entra come offset log(e) oppure viene ignorata.
+rhs <- if (p$modello == "completo") "x + g" else "g"
+off <- p$esposizione == "considerata"
+lineare <- p$famiglia == "lineare"
+fit <- if (lineare) lm(as.formula(paste(if (off) "I(y / e)" else "y", "~", rhs)), data = dd) else
+  glm(as.formula(paste("y ~", rhs, if (off) "+ offset(log(e))" else "")),
+      family = if (p$famiglia == "poisson") poisson() else quasipoisson(), data = dd)
+
+
+
+Con i parametri iniziali il parametro di dispersione vale 2,35.
+
+
+
+3. Calcolare effetti, dispersione e previsioni
+
+Con il legame logaritmico l’esponenziale del coefficiente del gruppo è il rapporto fra i tassi, con intervallo di Wald ottenuto dall’errore standard, e 100·(exp(β·Δx) − 1) è la variazione percentuale per un incremento Δx della covariata. Il parametro di dispersione divide la somma dei quadrati dei residui di Pearson per i gradi di libertà residui. Per il modello lineare il rapporto è calcolato fra le previsioni dei due gruppi alla media della covariata, e il codice conta le unità con previsione negativa.
+
+
+
+# Rapporto fra i tassi dei due gruppi e variazione percentuale per 1 mm/giorno, con intervalli di Wald al
+# 95%; parametro di dispersione di Pearson; conteggio previsto per un giorno di 24 ore nel settore centrale con sollevamento di 2 mm/giorno.
+z <- qnorm(0.975)
+bg <- paste0("g", levels(dd$g)[2])
+nuovo <- data.frame(x = 2, g = factor("centrale", levels(dd$g)), e = 24)
+if (lineare) {
+  mu <- fitted(fit) * if (off) dd$e else 1
+  medio <- data.frame(x = mean(dd$x), g = factor(levels(dd$g), levels(dd$g)), e = mean(dd$e))
+  m2 <- predict(fit, medio)
+  rr <- c(m2[[2]] / m2[[1]], NA_real_, NA_real_)
+  dx <- NA_real_
+  disp <- NA_real_
+  prev <- as.numeric(predict(fit, nuovo, interval = "confidence")) * if (off) nuovo$e else 1
+} else {
+  mu <- fitted(fit)
+  rr <- exp(coef(fit)[[bg]] + c(0, -1, 1) * z * sqrt(vcov(fit)[bg, bg]))
+  dx <- if (p$modello == "completo") 100 * (exp(coef(fit)[["x"]] * 1) - 1) else NA_real_
+  disp <- sum(residuals(fit, type = "pearson")^2) / df.residual(fit)
+  pr <- predict(fit, nuovo, se.fit = TRUE)
+  prev <- exp(pr$fit + c(0, -1, 1) * z * pr$se.fit)
+}
+metrics <- metric(
+  "Unità" = nrow(dd),
+  "Conteggio totale" = sum(dd$y),
+  "Media dei conteggi" = f(mean(dd$y)),
+  "Varianza dei conteggi" = f(var(dd$y)),
+  "Rapporto fra i tassi periferico/centrale" = f(rr[1]),
+  "Limite inferiore al 95%" = f(rr[2]),
+  "Limite superiore al 95%" = f(rr[3]),
+  "Variazione per 1 mm/giorno di sollevamento [%]" = f(dx),
+  "Parametro di dispersione" = f(disp),
+  "Unità con previsione negativa" = sum(mu < 0),
+  "Conteggio previsto per un giorno di 24 ore nel settore centrale con sollevamento di 2 mm/giorno" = f(prev[1]),
+  "Limite inferiore della previsione" = f(prev[2]),
+  "Limite superiore della previsione" = f(prev[3])
+)
+mu <- pmax(mu, 0.05)
+data <- data.frame(d, previsto = round(mu, 3), residuo_pearson = round((dd$y - mu) / sqrt(mu), 3))
+
+
+
+Con i parametri iniziali il rapporto fra i tassi periferico/centrale vale 0,582.
+
+
+
+4. Rappresentare tassi, residui e frequenze
+
+Il primo grafico riporta i tassi osservati, cioè i conteggi divisi per l’esposizione, con le curve stimate per i due gruppi all’esposizione media. Il secondo mostra i residui di Pearson in funzione del conteggio atteso: con un modello adeguato stanno per lo più fra −2 e 2. Il terzo confronta il numero di unità con ciascun conteggio con quello atteso, ottenuto sommando le probabilità di Poisson delle singole unità; quando i valori sono molti il codice li raggruppa in classi.
+
+
+
+# Tassi osservati e curve stimate per gruppo; residui di Pearson contro i valori attesi; frequenze osservate
+# dei conteggi confrontate con quelle attese sommando le probabilità di Poisson delle singole unità.
+nome <- c(lineare = "lineare", poisson = "di Poisson", quasipoisson = "di quasi-Poisson")[[p$famiglia]]
+griglia <- expand.grid(x = seq(min(dd$x), max(dd$x), length.out = 60), g = levels(dd$g))
+griglia$g <- factor(griglia$g, levels(dd$g))
+griglia$e <- mean(dd$e)
+curva <- predict(fit, griglia, type = "response")
+griglia$tasso <- if (lineare && off) curva else curva / griglia$e
+colori <- setNames(col_geo[1:2], levels(dd$g))
+g1 <- ggplot(dd, aes(x, y / e, colour = g)) + geom_point(alpha = 0.7, size = 2) +
+  geom_line(data = griglia, aes(x, tasso, colour = g), linewidth = 1.1) +
+  geom_hline(yintercept = 0, colour = "grey60") + scale_colour_manual(values = colori) +
+  labs(title = "Tassi osservati e stimati", subtitle = paste("Modello", nome, "· esposizione", p$esposizione),
+       x = "Velocità di sollevamento [mm/giorno]", y = "Terremoti per ora", colour = NULL)
+res <- data.frame(mu = mu, r = (dd$y - mu) / sqrt(mu), g = dd$g)
+g2 <- ggplot(res, aes(mu, r, colour = g)) +
+  geom_hline(yintercept = c(-2, 0, 2), colour = c("grey70", "grey50", "grey70")) +
+  geom_point(alpha = 0.7, size = 2) + scale_x_log10() + scale_colour_manual(values = colori) +
+  labs(title = "Residui di Pearson", subtitle = "Scarto diviso per la radice del conteggio atteso",
+       x = "Conteggio atteso (scala logaritmica)", y = "Residuo di Pearson", colour = NULL)
+qmax <- floor(quantile(dd$y, 0.98))
+w <- max(1, ceiling((qmax + 1) / min(45, max(8, nrow(dd) / 3))))
+k <- 0:max(dd$y)
+classe <- (k %/% w) * w
+fr <- data.frame(k = rep(sort(unique(classe)), 2) + (w - 1) / 2,
+                 n = c(tapply(tabulate(dd$y + 1, length(k)), classe, sum),
+                       tapply(sapply(k, function(j) sum(dpois(j, mu))), classe, sum)),
+                 tipo = factor(rep(c("Osservate", "Attese con Poisson"), each = length(unique(classe))),
+                               c("Osservate", "Attese con Poisson")))
+g3 <- ggplot(fr[fr$k <= qmax, ], aes(k, n, fill = tipo)) +
+  geom_col(position = position_dodge(width = 0.8 * w), width = 0.75 * w) +
+  scale_fill_manual(values = c("Osservate" = "#122D3B", "Attese con Poisson" = col_geo[2])) +
+  labs(title = "Frequenze dei conteggi",
+       subtitle = if (w == 1) "Unità con ciascun conteggio, osservate e attese" else
+         paste("Unità per classi di", w, "valori di conteggio, osservate e attese"),
+       x = "Terremoti per settore e giorno", y = "Unità", fill = NULL)
+plots <- list(g1, g2, g3)
+
+
+
+Nel grafico dei tassi i punti del settore periferico si concentrano a sinistra, dove il sollevamento è lento, e alcuni giorni del settore centrale hanno tassi molto alti; 19 residui di Pearson su 160 escono dalla fascia fra −2 e 2, e le frequenze osservate hanno più zeri di quelle attese.
+
+
+
+INTERPRETAZIONE
+
+Il modello di Poisson completo stima per il settore periferico un tasso pari a 0,582 volte quello del settore centrale a parità di sollevamento, con intervallo al 95% da 0,448 a 0,757, e una variazione del tasso pari a 79,6% per ogni mm/giorno; il generatore usa 0,5 e 82%. Il parametro di dispersione vale 2,35: gli sciami portano la varianza oltre il doppio di quella di Poisson.
+
+Con il modello di quasi-Poisson le stime restano le stesse e gli errori standard crescono di un fattore pari alla radice del parametro di dispersione. I limiti dell’intervallo del rapporto passano da 0,448 e 0,757 a 0,389 e 0,871, e quelli dell’intervallo del conteggio atteso per un giorno di 24 ore nel settore centrale con sollevamento di 2 mm/giorno, stimato in 8,08 terremoti, passano da 7,37 e 8,85 a 7,02 e 9,29.
+
+Togliendo la velocità di sollevamento il rapporto fra i tassi scende a 0,274, con intervallo da 0,226 a 0,333: il settore periferico si solleva più lentamente, e il modello ridotto attribuisce al settore anche l’effetto della deformazione. Il parametro di dispersione sale a 3,01, e con il modello di quasi-Poisson l’intervallo del modello ridotto, da 0,196 a 0,384, esclude ancora il valore del modello completo: allargare gli intervalli tiene conto della sovradispersione e lascia intatta la distorsione dovuta alla covariata omessa.
+
+
+
+Il modello binomiale negativo, stimato in R con glm.nb del pacchetto MASS, descrive la sovradispersione con una varianza che cresce con il quadrato della media; J. M. Ver Hoef e P. L. Boveng discutono quando preferirlo al modello di quasi-Poisson.
+
+I modelli a effetti casuali e i processi di Cox log-gaussiani, usati per le frane da L. Lombardo e colleghi, aggiungono una variabilità correlata nello spazio o nel tempo.
+
+I modelli con eccesso di zeri separano le unità in cui l’evento può accadere da quelle in cui resta sempre assente.
+
+
+
+LIMITI E CONTROLLI
+
+Modellare conteggi con la regressione lineare: previsioni negative, varianza trattata come costante ed effetti additivi per un processo moltiplicativo.
+
+Dimenticare l’esposizione: unità più grandi o osservate più a lungo raccolgono più eventi, e il confronto fra gruppi può invertirsi.
+
+Leggere gli intervalli del modello di Poisson quando il parametro di dispersione è molto maggiore di 1: la precisione risulta sovrastimata.

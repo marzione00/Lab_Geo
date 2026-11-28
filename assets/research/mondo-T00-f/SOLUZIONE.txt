@@ -1,0 +1,152 @@
+L’area di un paleoalveo sepolto nella pianura di Aster f
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un integrale calcolato da misure discrete dipende dalla regola di quadratura e dalla distanza fra le misure. La soluzione integra il profilo con tre regole, confronta ciascuna stima con il riferimento ottenuto da tutte le misure e osserva come l’errore decresce quando il passo si riduce, collegando la velocità di convergenza alla regolarità del profilo.
+
+
+
+SUGGERIMENTI
+
+1. Che cosa rappresenta geometricamente la somma dei trapezi? E il rettangolo costruito sulla misura centrale di due intervalli?
+
+2. Se il passo si dimezza e l’errore si riduce di quattro volte, quale pendenza ha la retta nel grafico logaritmico dell’errore?
+
+3. Dove il profilo cambia rapidamente, quante misure conservate cadono nel tratto in cui il cambiamento avviene?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Leggere il profilo
+
+Il codice estrae la coordinata della distanza lungo il profilo e calcola la grandezza da integrare, la profondità della base. Il controllo verifica che le misure siano 201 ed equispaziate, condizione richiesta dalle regole composte usate nel seguito.
+
+
+
+# Profilo di la profondità della base lungo la distanza lungo il profilo: 201 misure equispaziate.
+x <- observations$distanza_m
+y <- observations$profondita_m
+stopifnot(length(x) == 201, all(abs(diff(diff(x))) < 1e-6 * diff(range(x))))
+
+
+
+Le misure sono 201, separate da 1,5 m.
+
+
+
+2. Integrare con tre regole
+
+La funzione integra applica la regola scelta alle misure conservate, una ogni passo. Il punto medio e Simpson lavorano su coppie di intervalli e richiedono un numero pari di intervalli, garantito dalle scelte disponibili. Il riferimento usa tutte le 201 misure con Simpson; il fattore 1 converte il risultato in m².
+
+
+
+# Tre regole di integrazione sulle misure conservate, a coppie di intervalli di ampiezza h:
+# punto medio (rettangolo largo 2h sul punto centrale), trapezi e Simpson, che le combina.
+integra <- function(x, y, metodo) {
+  n <- length(x) - 1
+  stopifnot(n %% 2 == 0)
+  h <- diff(x)
+  i <- seq(1, n, by = 2)
+  switch(metodo,
+    medio = sum(2 * h[i] * y[i + 1]),
+    trapezi = sum(h * (y[-1] + y[-length(y)]) / 2),
+    simpson = sum(h[i] / 3 * (y[i] + 4 * y[i + 1] + y[i + 2])))
+}
+passo <- as.integer(p$passo)
+idx <- seq(1, length(x), by = passo)
+stima <- integra(x[idx], y[idx], p$metodo) * 1
+riferimento <- integra(x, y, "simpson") * 1
+
+
+
+Con una misura su 5 e i trapezi la stima vale 609,1 m², contro 609,9 m² del riferimento.
+
+
+
+3. Misurare la convergenza
+
+Per ogni passo e ogni regola il codice calcola l’errore relativo rispetto al riferimento. La pendenza della retta fra log(errore) e log(passo), stimata sui passi dal valore scelto in su, misura l’ordine di convergenza: 2 per trapezi e punto medio, 4 per Simpson quando il profilo è liscio.
+
+
+
+# Errore relativo per tutti i passi e i tre metodi. L'ordine di convergenza è la pendenza della retta
+# fra log(errore) e log(passo) per il metodo scelto, stimata sui passi da quello scelto in su.
+passi <- c(1, 2, 4, 5, 10, 20, 25, 50)
+err <- expand.grid(passo = passi, metodo = c("medio", "trapezi", "simpson"), stringsAsFactors = FALSE)
+err$errore <- mapply(function(k, m) {
+  j <- seq(1, length(x), by = k)
+  abs(integra(x[j], y[j], m) * 1 - riferimento) / abs(riferimento) * 100
+}, err$passo, err$metodo)
+e1 <- err$errore[err$passo == passo & err$metodo == p$metodo]
+scelti <- err[err$metodo == p$metodo & err$passo >= passo & err$errore > 0, ]
+ordine <- if (nrow(scelti) >= 3) unname(coef(lm(log10(errore) ~ log10(passo), data = scelti))[2]) else NA_real_
+metrics <- metric(
+  "Punti usati" = length(idx),
+  "Distanza fra i sondaggi [m]" = f(passo * diff(x[1:2]), 3),
+  "Area stimata [m²]" = f(stima, 4),
+  "Riferimento con tutti i punti" = f(riferimento, 4),
+  "Errore relativo [%]" = f(e1, 2),
+  "Ordine di convergenza stimato" = f(ordine, 2)
+)
+data <- data.frame(x = x[idx], y = y[idx])
+names(data) <- c("distanza_m", "profondita_m")
+
+
+
+Con una misura su 5 l’errore relativo dei trapezi vale 0,12% e la pendenza stimata dai passi più grossolani vale 1,9.
+
+
+
+4. Rappresentare profilo ed errore
+
+Il primo grafico mostra il profilo completo in grigio, le misure conservate e l’area sotto la spezzata che le unisce. Il secondo riporta in scala logaritmica l’errore relativo delle tre regole contro il passo, con un cerchio sulla scelta corrente.
+
+
+
+# Profilo completo con i punti usati e la loro interpolazione; errore relativo contro il passo.
+tutti <- data.frame(x = x, y = y)
+g1 <- ggplot(tutti, aes(x = x, y = y)) +
+  geom_area(data = data.frame(x = x[idx], y = y[idx]), fill = col_geo[1], alpha = 0.18) +
+  geom_line(colour = "grey55") +
+  geom_point(data = data.frame(x = x[idx], y = y[idx]), colour = col_geo[2], size = 2) +
+  labs(title = "Base del riempimento del paleoalveo", subtitle = paste(length(idx), "punti usati, metodo:", p$metodo),
+       x = "Distanza lungo il profilo [m]", y = "Profondità della base [m]") + scale_y_reverse()
+err$h <- err$passo * diff(x[1:2])
+g2 <- ggplot(err[err$errore > 0, ], aes(x = h, y = errore, colour = metodo)) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  geom_point(data = data.frame(h = passo * diff(x[1:2]), errore = e1)[e1 > 0, ], aes(x = h, y = errore),
+             inherit.aes = FALSE, shape = 21, size = 5, colour = "black") +
+  scale_x_log10() + scale_y_log10() + scale_colour_manual(values = col_geo[1:3]) +
+  labs(title = "Errore relativo e passo di campionamento",
+       subtitle = "Riferimento: Simpson con tutte le misure; cerchio: scelta corrente",
+       x = "Distanza fra i sondaggi [m]", y = "Errore relativo [%]")
+plots <- list(g1, g2)
+
+
+
+Fino a un sondaggio ogni 15 m le tre regole restano entro l’1,3% del riferimento. Con sondaggi ogni 30 m o più il punto medio peggiora rapidamente, fino al 73% con 5 sondaggi, e anche Simpson resta dietro ai trapezi.
+
+
+
+INTERPRETAZIONE
+
+L’area della sezione vale 609,9 m². Con un sondaggio ogni 7,5 m le tre regole la stimano con errori simili: 0,12% con i trapezi, 0,11% con Simpson e 0,094% con il punto medio. Gli ordini stimati dai passi più grossolani, 1,9 per i trapezi e 2,4 per Simpson, restano lontani da 4: ai bordi dei canali la pendenza della base cambia di colpo, e l’errore di una parabola che attraversa uno spigolo decresce soltanto come h². Con sondaggi radi i trapezi, che seguono la spezzata, restano i più affidabili.
+
+
+
+L’estrapolazione di Richardson combina le stime dei trapezi con passo h e 2h, (4T_h − T_2h)/3, e coincide con Simpson: è il modo più semplice per migliorare una regola quando il profilo è liscio.
+
+Una quadratura adattiva infittisce le misure dove il profilo cambia rapidamente; per dati già raccolti, il suo analogo è un campionamento futuro più fitto nei tratti critici.
+
+
+
+LIMITI E CONTROLLI
+
+Il riferimento costruito dalle stesse misure controlla l’effetto del passo e della regola, e lascia fuori l’errore di misura.
+
+Una pendenza stimata su pochi passi, o su errori vicini al rumore di misura, fornisce un ordine di convergenza instabile.
+
+Con tutte le misure Simpson coincide con il riferimento per costruzione: l’errore nullo non indica una misura perfetta.

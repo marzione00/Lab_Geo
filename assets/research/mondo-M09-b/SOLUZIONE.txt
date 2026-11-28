@@ -1,0 +1,187 @@
+L’abbassamento della falda nelle oasi di Nivalis b
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Una serie temporale misurata a intervalli regolari mescola una tendenza, un ciclo stagionale ed eventi puntuali, come il cambio di uno strumento. La soluzione separa la stagione con la scomposizione STL, stima la tendenza con una retta che può includere l’evento documentato e valuta l’incertezza della pendenza tenendo conto dell’autocorrelazione dei residui.
+
+
+
+SUGGERIMENTI
+
+1. Se due osservazioni consecutive sono fortemente correlate, la seconda porta tanta informazione nuova quanta una osservazione indipendente?
+
+2. Un gradino verso il basso a metà della serie, assente dal modello, in quale direzione sposta la pendenza della retta?
+
+3. Che cosa resta nel resto della scomposizione quando l’ampiezza del ciclo cresce ma la stagione è supposta periodica?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Preparare la serie temporale
+
+Il codice copia tempi e valori, verifica che i tempi crescano e che non manchino valori, conserva le osservazioni a partire dall’anno scelto e costruisce con ts una serie con 12 valori per anno. La frequenza dichiarata definisce il ciclo che STL cercherà.
+
+
+
+# Profondità della falda nel pozzo di osservazione: 12 valori per anno a intervalli regolari, con il tempo in anni decimali.
+# L'analisi inizia dall'anno scelto e prosegue fino all'ultima osservazione.
+d <- data.frame(data = observations$data, t = observations$anno_decimale, y = observations$valore)
+stopifnot(!anyNA(d$y), all(diff(d$t) > 0))
+d <- d[d$t >= p$anno_iniziale - 1e-6, ]
+serie <- ts(d$y, start = c(floor(d$t[1]), round((d$t[1] %% 1) * 12) + 1), frequency = 12)
+
+
+
+Con i parametri iniziali la serie conta 288 valori.
+
+
+
+2. Separare trend e stagione con STL
+
+stl stima la stagione con una regressione locale sulle sottoserie dello stesso periodo dell’anno e il trend con una regressione locale sulla serie destagionalizzata, alternando i due passi. Con s.window = "periodic" la stagione è la stessa in ogni anno; con s.window = 7 ogni sottoserie viene lisciata su una finestra di 7 anni, e il ciclo può cambiare. Sottraendo la stagione si ottiene la serie destagionalizzata.
+
+
+
+# Scomposizione STL: la stagione periodica ripete lo stesso ciclo in ogni anno, quella variabile
+# (finestra di 7 anni) può cambiare forma e ampiezza da un anno all'altro.
+scomp <- stl(serie, s.window = if (p$stagione == "periodica") "periodic" else 7)
+comp <- as.data.frame(scomp$time.series)
+d$destag <- d$y - comp$seasonal
+
+
+
+Con la stagione periodica l’ampiezza del ciclo vale 1,5 m in ogni anno.
+
+
+
+3. Stimare la pendenza e l’evento
+
+lm stima la retta della serie destagionalizzata sul tempo in anni. Quando l’evento è incluso e cade almeno un anno dentro il periodo analizzato, la colonna evento aggiunge una variazione di pendenza dall’apertura del nuovo campo pozzi, nel gennaio 2012; il suo coefficiente misura l’effetto dell’evento.
+
+
+
+# Retta della serie destagionalizzata; con il controllo attivo si aggiunge il termine dell'evento
+# documentato, una variazione di pendenza dall’apertura del nuovo campo pozzi, nel gennaio 2012, purché l'evento cada almeno un anno dentro il periodo analizzato.
+d$evento <- pmax(d$t - 2012, 0)
+stima_evento <- p$evento == "incluso" && 2012 > min(d$t) + 1 && 2012 < max(d$t) - 1
+modello <- if (stima_evento) lm(destag ~ t + evento, data = d) else lm(destag ~ t, data = d)
+s <- summary(modello)$coefficients
+d$stima <- fitted(modello)
+res <- residuals(modello)
+
+
+
+Senza l’evento la pendenza vale 0,788 m/anno.
+
+
+
+4. Valutare l’incertezza con l’autocorrelazione
+
+acf calcola l’autocorrelazione dei residui; r1 è il valore al ritardo 1. Con la correzione, la numerosità efficace n (1 − r1)/(1 + r1) sostituisce n: l’errore standard della pendenza cresce e il quantile di Student usa n_eff − k gradi di libertà, con un minimo di due. Le ampiezze stagionali del primo e dell’ultimo anno riassumono come cambia il ciclo.
+
+
+
+# Autocorrelazione dei residui al ritardo 1 e numerosità efficace n (1 - r1) / (1 + r1): con residui
+# dipendenti l'errore standard della pendenza cresce e i gradi di libertà diminuiscono. Il minimo k + 2
+# lascia almeno due gradi di libertà al quantile di Student.
+r1 <- acf(res, lag.max = 1, plot = FALSE)$acf[2]
+n <- nrow(d)
+k <- length(coef(modello))
+n_eff <- if (p$correzione == "ar1") max(n * (1 - max(r1, 0)) / (1 + max(r1, 0)), k + 2) else n
+se <- s["t", 2] * sqrt((n - k) / (n_eff - k))
+q <- qt(0.975, n_eff - k)
+ampiezza <- function(x) diff(range(x)) / 2
+metrics <- metric(
+  "Osservazioni" = n,
+  "Pendenza [m/anno]" = f(s["t", 1]),
+  "Errore standard della pendenza" = f(se, 2),
+  "Limite inferiore al 95%" = f(s["t", 1] - q * se),
+  "Limite superiore al 95%" = f(s["t", 1] + q * se),
+  "Variazione della pendenza dal 2012 [m/anno]" = if (stima_evento) f(s["evento", 1]) else "non stimato",
+  "Autocorrelazione dei residui al ritardo 1" = f(r1, 2),
+  "Numerosità efficace" = round(n_eff),
+  "Ampiezza stagionale del primo anno [m]" = f(ampiezza(comp$seasonal[1:12])),
+  "Ampiezza stagionale dell’ultimo anno [m]" = f(ampiezza(tail(comp$seasonal, 12)))
+)
+data <- data.frame(data = d$data, t = d$t, valore = d$y, trend = round(comp$trend, 3),
+                   stagione = round(comp$seasonal, 3), destagionalizzata = round(d$destag, 3),
+                   residuo = round(res, 3))
+
+
+
+I residui hanno autocorrelazione 0,98 al ritardo 1; con la correzione la numerosità efficace scende a 4.
+
+
+
+5. Rappresentare serie, componenti e autocorrelazione
+
+Il primo grafico riporta la serie con il trend STL e la retta stimata, e segna la data dell’evento. Il secondo mostra le tre componenti della scomposizione su scale verticali proprie. Il terzo riporta l’autocorrelazione dei residui della retta fino a due anni di ritardo, con le bande ±1,96/√n attese per residui indipendenti.
+
+
+
+# Serie con il trend STL e la retta stimata; componenti della scomposizione; autocorrelazione dei
+# residui della retta fino a due anni di ritardo.
+g1 <- ggplot(d, aes(t)) +
+  geom_line(aes(y = y, colour = "Osservazioni"), linewidth = 0.4, alpha = 0.7) +
+  geom_line(aes(y = comp$trend, colour = "Trend STL"), linewidth = 1) +
+  geom_line(aes(y = stima, colour = "Retta stimata"), linewidth = 1, linetype = "22") +
+  geom_vline(xintercept = 2012, colour = "grey40", linetype = "dotted") +
+  annotate("label", x = 2012, y = max(d$y), label = "Nuovo campo pozzi", size = 3.8,
+           label.size = 0, fill = "#F5F6F3", hjust = 0.5, vjust = 1) +
+  coord_cartesian(xlim = range(d$t)) +
+  scale_colour_manual(values = c("Osservazioni" = "grey55", "Trend STL" = col_geo[1],
+                                 "Retta stimata" = col_geo[2])) +
+  labs(title = "Profondità della falda",
+       subtitle = paste("Dal", p$anno_iniziale, "· stagione", p$stagione, "· evento",
+                        if (stima_evento) "stimato" else "non stimato"),
+       x = "Anno", y = "Profondità dal piano campagna [m]")
+lunga <- data.frame(t = rep(d$t, 3), valore = c(comp$trend, comp$seasonal, comp$remainder),
+                    componente = factor(rep(c("Trend", "Stagione", "Resto"), each = n),
+                                        levels = c("Trend", "Stagione", "Resto")))
+g2 <- ggplot(lunga, aes(t, valore)) + geom_line(colour = col_geo[1], linewidth = 0.5) +
+  facet_wrap(~componente, ncol = 1, scales = "free_y") +
+  labs(title = "Componenti della scomposizione STL", subtitle = paste("Stagione", p$stagione),
+       x = "Anno", y = "m")
+a <- acf(res, lag.max = 2 * 12, plot = FALSE)
+ac <- data.frame(lag = as.vector(a$lag)[-1], r = as.vector(a$acf)[-1])
+g3 <- ggplot(ac, aes(lag, r)) + geom_hline(yintercept = 0, colour = "grey50") +
+  geom_hline(yintercept = c(-1, 1) * 1.96 / sqrt(n), colour = col_geo[2], linetype = "dashed") +
+  geom_segment(aes(xend = lag, yend = 0), colour = col_geo[1], linewidth = 0.8) +
+  labs(title = "Autocorrelazione dei residui della retta", subtitle = "Linee tratteggiate: ±1,96/√n",
+       x = "Ritardo [mesi]", y = "Autocorrelazione")
+plots <- list(g1, g2, g3)
+
+
+
+Dopo il 2012 la serie scende più rapidamente e la retta unica passa sopra i valori centrali e sotto quelli dei due estremi. Con la stagione periodica il resto della scomposizione conserva un’oscillazione annuale, ampia all’inizio e alla fine della serie.
+
+
+
+INTERPRETAZIONE
+
+Una sola retta dal 2000 assegna alla falda un abbassamento di 0,788 m/anno, valore intermedio fra due regimi. Con la variazione di pendenza nel modello la profondità cresce di 0,354 m/anno prima del 2012 e di altri 0,872 m/anno dopo. Anche con la correzione la numerosità efficace resta di 25 valori su 288: il livello della falda conserva a lungo la memoria delle proprie anomalie.
+
+La stagione periodica attribuisce a ogni anno la stessa ampiezza, 1,5 m; con la stagione variabile l’ampiezza passa da 0,759 m nel 2000 a 2,17 m nell’ultimo anno. Dal 2012 la pendenza vale 1,23 m/anno, con intervallo al 95% da 1,18 a 1,29 m/anno.
+
+Con residui supposti indipendenti l’errore standard della pendenza vale 0,013 m/anno. La correzione lo porta a 0,16, perché le 288 osservazioni equivalgono a circa 4 valori indipendenti.
+
+
+
+Una regressione con errori ARIMA, con arima e l’argomento xreg, stima insieme la retta, l’evento e la struttura dei residui.
+
+Il test di Mann-Kendall con la pendenza di Sen descrive una tendenza monotona senza supporla lineare; con dati autocorrelati richiede anch’esso una correzione.
+
+Per le serie geodetiche si usano modelli di rumore a legge di potenza stimati per massima verosimiglianza, che descrivono la memoria lunga del rumore flicker.
+
+
+
+LIMITI E CONTROLLI
+
+Stimare la retta sulla serie con la stagione inclusa, su un numero di anni non intero, distorce la pendenza.
+
+Trattare come indipendenti valori settimanali o mensili autocorrelati produce intervalli troppo stretti.
+
+Una stagione periodica applicata a un ciclo di ampiezza variabile lascia nel resto una parte del ciclo, che aumenta l’autocorrelazione dei residui.

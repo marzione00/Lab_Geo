@@ -1,0 +1,158 @@
+Gli impatti di meteoroidi sulla superficie di Aurin d
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un processo di eventi ha memoria quando la probabilità del prossimo evento dipende dal tempo trascorso dall’ultimo. La soluzione calcola gli intervalli fra eventi, stima un’esponenziale, priva di memoria, e una Weibull, che ne ha una, le confronta con l’AIC e con la funzione di sopravvivenza e calcola la probabilità di almeno un evento in una finestra, dato il tempo già trascorso.
+
+
+
+SUGGERIMENTI
+
+1. Per un processo di Poisson il coefficiente di variazione degli intervalli vale 1. Che cosa indica un valore molto maggiore?
+
+2. In una funzione di sopravvivenza con asse verticale logaritmico, che forma ha l’esponenziale?
+
+3. Se il tasso istantaneo decresce dopo ogni evento, una lunga pausa rende il prossimo evento più o meno probabile?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Calcolare gli intervalli
+
+Il codice ordina gli istanti, calcola gli intervalli fra eventi consecutivi e il loro coefficiente di variazione, rapporto fra deviazione standard e media: vale 1 per un processo di Poisson, meno di 1 per eventi regolari, più di 1 per eventi raggruppati.
+
+
+
+# Istanti degli eventi in ore dall'inizio dell'osservazione e intervalli fra eventi consecutivi.
+t <- sort(observations$tempo)
+durata <- 400
+x <- diff(t)
+stopifnot(length(x) >= 20, all(x > 0))
+cv <- sd(x) / mean(x)
+
+
+
+Gli eventi sono 121, con un intervallo medio di 3,24 ore e un coefficiente di variazione di 1,29.
+
+
+
+2. Stimare i modelli
+
+optim minimizza l’opposto della log-verosimiglianza della Weibull rispetto ai logaritmi di forma e scala, che restano così positive; per l’esponenziale la stima è la media degli intervalli. L’AIC somma all’opposto del doppio della log-verosimiglianza due unità per parametro: una differenza positiva fra AIC esponenziale e AIC Weibull favorisce la Weibull. La statistica di Kolmogorov-Smirnov misura la distanza massima fra la ripartizione empirica e quella esponenziale.
+
+
+
+# Esponenziale e Weibull stimate per massima verosimiglianza; la Weibull con forma 1 coincide con
+# l'esponenziale. L'AIC confronta i due modelli penalizzando il parametro aggiuntivo; la statistica di
+# Kolmogorov-Smirnov è la distanza massima fra la ripartizione empirica e quella esponenziale.
+lw <- function(par) -sum(dweibull(x, shape = exp(par[1]), scale = exp(par[2]), log = TRUE))
+fw <- optim(c(0, log(mean(x))), lw)
+k <- exp(fw$par[1])
+s <- exp(fw$par[2])
+aic_e <- -2 * sum(dexp(x, 1 / mean(x), log = TRUE)) + 2
+aic_w <- 2 * fw$value + 4
+xs <- sort(x)
+Fx <- pexp(xs, 1 / mean(x))
+ks <- max(c(seq_along(xs) / length(xs) - Fx, Fx - (seq_along(xs) - 1) / length(xs)))
+
+
+
+La forma stimata vale 0,764, la differenza di AIC 14,7 e la statistica di Kolmogorov-Smirnov 0,176.
+
+
+
+3. Calcolare la probabilità condizionata
+
+Con l’esponenziale la probabilità dipende soltanto dalla finestra w; con la Weibull dipende anche dal tempo t₀ trascorso senza eventi. La frequenza osservata considera gli intervalli più lunghi di t₀ e conta la quota che termina entro t₀ + w; con meno di cinque intervalli disponibili non viene calcolata.
+
+
+
+# Probabilità di almeno un evento nella finestra w, sapendo che dall'ultimo evento è trascorso t0.
+# Per l'esponenziale non dipende da t0; per la Weibull sì. La frequenza osservata usa gli intervalli
+# più lunghi di t0 e conta quelli terminati entro t0 + w.
+w <- p$finestra
+t0 <- p$trascorso
+p_esp <- 1 - exp(-w / mean(x))
+p_wei <- 1 - exp((t0 / s)^k - ((t0 + w) / s)^k)
+lunghi <- x[x > t0]
+p_oss <- if (length(lunghi) >= 5) mean(lunghi <= t0 + w) else NA_real_
+metrics <- metric(
+  "Eventi" = length(t),
+  "Tasso medio [eventi per ora]" = f(length(t) / durata),
+  "Intervallo medio [ore]" = f(mean(x)),
+  "Coefficiente di variazione degli intervalli" = f(cv),
+  "Forma della Weibull" = f(k),
+  "AIC esponenziale meno AIC Weibull" = f(aic_e - aic_w, 3),
+  "Statistica di Kolmogorov-Smirnov" = f(ks),
+  "Probabilità con l’esponenziale" = f(p_esp),
+  "Probabilità con la Weibull" = f(p_wei),
+  "Intervalli più lunghi del tempo trascorso" = length(lunghi),
+  "Frequenza osservata" = f(p_oss)
+)
+data <- data.frame(intervallo = seq_along(x), durata = round(x, 4))
+
+
+
+Con t₀ = 0 la probabilità vale 0,786 con l’esponenziale e 0,795 con la Weibull, contro una frequenza osservata di 0,792.
+
+
+
+4. Rappresentare intervalli e sopravvivenza
+
+Il primo grafico confronta l’istogramma degli intervalli con le due densità stimate. Il secondo riporta la funzione di sopravvivenza empirica in scala logaritmica: l’esponenziale vi appare come una retta, e una curva che si appiattisce indica intervalli lunghi più frequenti del previsto. I tratteggi segnano t₀ e t₀ + w.
+
+
+
+# Istogramma degli intervalli con le due densità e funzione di sopravvivenza in scala logaritmica.
+griglia <- data.frame(x = seq(min(x), max(x), length.out = 300))
+griglia$esponenziale <- dexp(griglia$x, 1 / mean(x))
+griglia$weibull <- dweibull(griglia$x, k, s)
+dens <- rbind(data.frame(x = griglia$x, y = griglia$esponenziale, modello = "Esponenziale"),
+              data.frame(x = griglia$x, y = griglia$weibull, modello = "Weibull"))
+g1 <- ggplot(data.frame(x = x), aes(x = x)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 30, fill = col_geo[1], alpha = 0.55) +
+  geom_line(data = dens, aes(x = x, y = y, colour = modello), linewidth = 1) +
+  scale_colour_manual(values = c(Esponenziale = col_geo[2], Weibull = col_geo[3])) +
+  coord_cartesian(ylim = c(0, 1.4 * max(hist(x, breaks = 30, plot = FALSE)$density))) +
+  labs(title = "Intervalli fra lampi d’impatto", subtitle = paste(length(x), "intervalli; forma della Weibull", round(k, 2)),
+       x = "Intervallo fra eventi [ore]", y = "Densità")
+sopr <- data.frame(x = sort(x), y = 1 - (seq_along(x) - 0.5) / length(x))
+curve <- rbind(data.frame(x = griglia$x, y = exp(-griglia$x / mean(x)), modello = "Esponenziale"),
+               data.frame(x = griglia$x, y = exp(-(griglia$x / s)^k), modello = "Weibull"))
+g2 <- ggplot(sopr, aes(x = x, y = y)) +
+  geom_point(colour = col_geo[1], size = 1.6, alpha = 0.7) +
+  geom_line(data = curve, aes(colour = modello), linewidth = 1) +
+  geom_vline(xintercept = c(t0, t0 + w), linetype = 2, colour = "grey45") +
+  scale_y_log10() + scale_colour_manual(values = c(Esponenziale = col_geo[2], Weibull = col_geo[3])) +
+  labs(title = "Funzione di sopravvivenza degli intervalli", subtitle = "Tratteggi: tempo trascorso e fine della finestra",
+       x = "Intervallo [ore]", y = "Quota di intervalli più lunghi")
+plots <- list(g1, g2)
+
+
+
+La sopravvivenza empirica scende rapidamente per gli intervalli brevi, quasi tutti durante lo sciame, e si appiattisce per quelli lunghi del fondo sporadico: la retta dell’esponenziale passa fra i due gruppi.
+
+
+
+INTERPRETAZIONE
+
+La forma della Weibull vale 0,764 e l’AIC la preferisce all’esponenziale di 14,7 unità, anche se ogni tratto della serie è un processo di Poisson. Gli intervalli brevi dello sciame e quelli lunghi del fondo sporadico formano una mescolanza di esponenziali con tassi diversi, e una mescolanza di questo tipo ha un coefficiente di variazione maggiore di 1, qui 1,29. La forma minore di 1 descrive il cambiamento del tasso: la probabilità della Weibull, che scende a 0,624 dopo 10 ore senza impatti, va letta come effetto della mescolanza.
+
+
+
+Le distribuzioni gamma e log-logistica descrivono anch’esse intervalli più o meno regolari; l’AIC permette di confrontarle con la Weibull sugli stessi dati.
+
+Quando il tasso cambia nel tempo, un processo di Poisson non omogeneo, con tasso stimato in finestre successive, separa la variazione del tasso dalla memoria del processo.
+
+
+
+LIMITI E CONTROLLI
+
+La statistica di Kolmogorov-Smirnov calcolata con la media stimata dagli stessi dati risulta più piccola del dovuto: i valori critici della tabella classica non si applicano.
+
+Una forma della Weibull minore di 1 può nascere da un tasso variabile nel tempo, anche quando ogni tratto della serie è un processo di Poisson.
+
+Con tempi trascorsi elevati restano pochi intervalli per la frequenza osservata, e la sua incertezza cresce.

@@ -1,0 +1,160 @@
+La durezza del granito fresco e alterato di Dione f
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un test di ipotesi valuta se una differenza osservata è compatibile con la sola variabilità casuale. La soluzione confronta due gruppi con tre test, li affianca all’intervallo di confidenza e alla dimensione dell’effetto e stima la potenza, cioè la probabilità di riconoscere una differenza di quella entità con il numero di misure scelto.
+
+
+
+SUGGERIMENTI
+
+1. Nel disegno appaiato le misure dello stesso sito non sono indipendenti: quale grandezza va analizzata per ogni sito?
+
+2. Che cosa rappresenta una singola permutazione delle etichette, e quale ipotesi rende lecito scambiarle?
+
+3. Un valore p alto con poche misure significa che i gruppi sono uguali?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Preparare i due gruppi
+
+Il codice ordina le osservazioni per campione, separa i due gruppi e conserva le prime n misure di ciascuno, oppure le prime n coppie nel disegno appaiato. La direzione dell’alternativa è espressa sulla differenza alterato meno fresco.
+
+
+
+# Misure di rimbalzo dello sclerometro in due gruppi, fresco e alterato; i punti misurati sui due tipi di granito sono indipendenti.
+appaiato <- FALSE
+d <- observations[order(observations$campione), ]
+A_tutte <- d$rimbalzo[d$granito == "fresco"]
+B_tutte <- d$rimbalzo[d$granito == "alterato"]
+n <- min(p$n, length(A_tutte), length(B_tutte))
+A <- A_tutte[seq_len(n)]
+B <- B_tutte[seq_len(n)]
+stopifnot(n >= 5)
+direzione <- if (p$alternativa == "bilaterale") "two.sided" else "less"
+diff_oss <- mean(B) - mean(A)
+
+
+
+Con i parametri iniziali le misure sono 8 per gruppo, con medie 58,38 e 47,62 R.
+
+
+
+2. Eseguire il test
+
+replicate costruisce 2000 differenze sotto l’ipotesi nulla, scambiando le etichette dei gruppi o il segno delle differenze appaiate. switch esegue il test scelto: t di Welch o t appaiato, test dei ranghi di Wilcoxon, oppure il test di permutazione. L’intervallo di confidenza al 95% della differenza e la dimensione dell’effetto, differenza divisa per una deviazione standard, completano il risultato.
+
+
+
+# Test scelto sulla differenza alterato meno fresco. La distribuzione di permutazione scambia a caso le
+# etichette dei gruppi, oppure il segno delle differenze nelle coppie, e serve sia al test di
+# permutazione sia al grafico della distribuzione sotto l'ipotesi nulla.
+nulla <- replicate(2000, if (appaiato) mean((B - A) * sample(c(-1, 1), n, replace = TRUE)) else {
+  z <- sample(c(A, B))
+  mean(z[seq_len(n)]) - mean(z[-seq_len(n)])
+})
+p_perm <- switch(direzione,
+  two.sided = (sum(abs(nulla) >= abs(diff_oss)) + 1) / 2001,
+  greater = (sum(nulla >= diff_oss) + 1) / 2001,
+  less = (sum(nulla <= diff_oss) + 1) / 2001)
+risultato <- switch(p$test,
+  welch = { t <- t.test(B, A, paired = appaiato, alternative = direzione); c(unname(t$statistic), t$p.value) },
+  wilcoxon = { w <- wilcox.test(B, A, paired = appaiato, alternative = direzione, exact = FALSE); c(unname(w$statistic), w$p.value) },
+  permutazione = c(diff_oss, p_perm))
+ic <- t.test(B, A, paired = appaiato)$conf.int
+effetto <- if (appaiato) mean(B - A) / sd(B - A) else diff_oss / sqrt((var(A) + var(B)) / 2)
+
+
+
+Con il test t la statistica vale −3,146 e il valore p 0,0126; la differenza è −10,8 R, con intervallo da −18,5 a −2,96 R.
+
+
+
+3. Stimare la potenza
+
+Il codice tratta l’insieme di tutte le misure come popolazione, ne estrae 300 nuovi campioni con n misure per gruppo e conta in quanti il test t rifiuta l’ipotesi nulla al livello 0,05. La quota stima la probabilità di riconoscere la differenza presente nell’insieme completo con il numero di misure scelto.
+
+
+
+# Potenza: 300 nuovi campioni di n misure per gruppo, estratti con reinserimento da tutte le misure
+# disponibili, e quota di quelli in cui il test t rifiuta l'ipotesi nulla al livello 0,05.
+rifiuti <- replicate(300, {
+  i <- sample(length(A_tutte), n, replace = TRUE)
+  j <- if (appaiato) i else sample(length(B_tutte), n, replace = TRUE)
+  t.test(B_tutte[j], A_tutte[i], paired = appaiato, alternative = direzione)$p.value < 0.05
+})
+metrics <- metric(
+  "Punti per gruppo" = n,
+  "Media fresco [R]" = f(mean(A), 4),
+  "Media alterato [R]" = f(mean(B), 4),
+  "Differenza delle medie [R]" = f(diff_oss, 3),
+  "Intervallo al 95%, limite inferiore [R]" = f(ic[1], 3),
+  "Intervallo al 95%, limite superiore [R]" = f(ic[2], 3),
+  "Statistica del test" = f(risultato[1], 4),
+  "Valore p" = format(risultato[2], digits = 3),
+  "Dimensione dell’effetto" = f(effetto, 3),
+  "Potenza stimata del test t" = f(mean(rifiuti), 3)
+)
+data <- data.frame(indice = seq_len(n), A = A, B = B)
+names(data)[2:3] <- c("fresco", "alterato")
+
+
+
+La potenza stimata del test t vale 0,913.
+
+
+
+4. Rappresentare gruppi e distribuzione nulla
+
+Il primo grafico mostra le misure dei due gruppi con i diagrammi a scatola, e nel disegno appaiato unisce con un segmento le misure dello stesso sito. Il secondo riporta la distribuzione di permutazione con la differenza osservata.
+
+
+
+# Misure dei due gruppi, con le coppie unite da segmenti nel disegno appaiato, e distribuzione
+# della differenza delle medie sotto l'ipotesi nulla, con il valore osservato.
+lungo <- data.frame(gruppo = factor(rep(c("fresco", "alterato"), each = n), levels = c("fresco", "alterato")),
+                    valore = c(A, B), coppia = rep(seq_len(n), 2))
+g1 <- ggplot(lungo, aes(x = gruppo, y = valore)) +
+  geom_boxplot(fill = col_geo[1], alpha = 0.25, outlier.shape = NA, width = 0.5)
+if (appaiato) g1 <- g1 + geom_line(aes(group = coppia), colour = "grey60", alpha = 0.6)
+g1 <- g1 + geom_point(aes(colour = gruppo), size = 2, alpha = 0.8,
+                      position = if (appaiato) "identity" else position_jitter(width = 0.08, height = 0)) +
+  scale_colour_manual(values = col_geo[c(2, 3)], guide = "none") +
+  labs(title = "Rimbalzo dello sclerometro sul granito", subtitle = paste(n, if (appaiato) "coppie" else "misure per gruppo", "· test", p$test),
+       x = NULL, y = "Numero di rimbalzo R")
+g2 <- ggplot(data.frame(x = nulla), aes(x = x)) +
+  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +
+  geom_vline(xintercept = diff_oss, colour = col_geo[2], linewidth = 1.2) +
+  labs(title = "Distribuzione di permutazione", subtitle = "Differenza delle medie sotto l’ipotesi nulla; linea: valore osservato",
+       x = "Differenza alterato meno fresco [R]", y = "Permutazioni")
+plots <- list(g1, g2)
+
+
+
+Il gruppo alterato ha una dispersione maggiore e alcuni valori molto bassi, che allungano verso il basso il suo diagramma a scatola.
+
+
+
+INTERPRETAZIONE
+
+Con 8 punti per gruppo la differenza delle medie vale −10,8 unità, con intervallo al 95% da −18,5 a −2,96. Il test di Welch dà p = 0,0126, quello dei ranghi p = 0,0175 e le permutazioni p = 0,006. Le chiazze degradate aumentano la dispersione dell’alterato e riducono la statistica t, mentre il test dei ranghi le tratta come valori bassi qualsiasi. La potenza stimata del test t vale 0,913 con 8 punti, 1 con 15 e 1 con 30.
+
+
+
+Un intervallo bootstrap della differenza delle medie descrive l’incertezza senza ipotesi sulla forma delle distribuzioni.
+
+Quando i due gruppi hanno dispersioni molto diverse, il confronto delle mediane con lo stimatore di Hodges-Lehmann è un’alternativa robusta alla differenza delle medie.
+
+
+
+LIMITI E CONTROLLI
+
+Scegliere l’alternativa direzionale dopo aver visto i dati dimezza indebitamente il valore p: la direzione va fissata prima dell’analisi.
+
+Un valore p elevato con poche misure indica una potenza bassa e lascia aperta la presenza di una differenza.
+
+Analizzare come indipendenti misure appaiate ignora la variabilità comune ai due metodi nello stesso sito e riduce la potenza del test.

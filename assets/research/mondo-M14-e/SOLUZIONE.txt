@@ -1,0 +1,197 @@
+La magnitudo con tempo di ritorno di 500 anni nella regione sismica di Pyra e
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un massimo annuale riassume l’evento più intenso di ogni anno. La soluzione adatta ai massimi una Gumbel o una distribuzione generalizzata dei valori estremi, ricava il livello di ritorno per il tempo scelto con un intervallo bootstrap, valuta quanto il modello considera raro il massimo osservato e traduce il tempo di ritorno nella probabilità di almeno un superamento entro un orizzonte di progetto.
+
+
+
+SUGGERIMENTI
+
+1. Un livello con tempo di ritorno di 100 anni può essere superato due volte nello stesso decennio?
+
+2. Che cosa accade ai livelli di ritorno molto lunghi se la distribuzione ha un limite superiore?
+
+3. Quanti anni di dati sostengono la stima di un livello superato in media una volta ogni 500 anni?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Selezionare la serie dei massimi
+
+Il codice ordina i massimi per anno, conserva gli ultimi p$anni valori e verifica che restino almeno dieci anni privi di dati mancanti.
+
+
+
+# Magnitudo massima annuale: un massimo per anno. L'analisi usa gli ultimi p$anni anni disponibili.
+d <- observations[order(observations$anno), ]
+d <- tail(d, p$anni)
+x <- d$massimo
+n <- length(x)
+stopifnot(n >= 10, !anyNA(x))
+
+
+
+Con i parametri iniziali l’analisi usa 75 massimi annuali.
+
+
+
+2. Scrivere verosimiglianza e livelli di ritorno
+
+nll calcola la log-verosimiglianza negativa del GEV e passa alla formula della Gumbel quando la forma è nulla; i parametri che lasciano dati fuori dal supporto ricevono una penalità molto grande. stima parte dai valori della Gumbel ricavati da media e deviazione standard e minimizza nll con optim, stimando il logaritmo della scala per mantenerla positiva. livello inverte la funzione di ripartizione per il tempo di ritorno T, e simula genera massimi con il metodo dell’inversione.
+
+
+
+# Log-verosimiglianza negativa della GEV, con forma xi; per xi = 0 coincide con quella della Gumbel.
+# La stima parte dai momenti della Gumbel e cerca il minimo con optim.
+nll <- function(q, x) {
+  mu <- q[1]; s <- exp(q[2]); xi <- q[3]; z <- (x - mu) / s
+  if (abs(xi) > 1) return(1e10)
+  if (abs(xi) < 1e-8) return(length(x) * log(s) + sum(z) + sum(exp(-z)))
+  t <- 1 + xi * z
+  if (any(t <= 0)) return(1e10)
+  length(x) * log(s) + (1 + 1 / xi) * sum(log(t)) + sum(t^(-1 / xi))
+}
+stima <- function(x, modello) {
+  s0 <- sqrt(6) * sd(x) / pi
+  m0 <- mean(x) - 0.5772 * s0
+  if (modello == "gumbel") {
+    o <- optim(c(m0, log(s0)), function(q) nll(c(q, 0), x))
+    return(c(o$par[1], exp(o$par[2]), 0, o$value))
+  }
+  o <- optim(c(m0, log(s0), 0.05), nll, x = x, control = list(maxit = 2000))
+  c(o$par[1], exp(o$par[2]), o$par[3], o$value)
+}
+livello <- function(q, T) {
+  y <- -log(1 - 1 / T)
+  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] - q[2] / q[3] * (1 - y^(-q[3]))
+}
+simula <- function(q, n) {
+  y <- -log(runif(n))
+  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] + q[2] / q[3] * (y^(-q[3]) - 1)
+}
+
+
+
+Con il modello iniziale la posizione vale 4,89 e la scala 0,436.
+
+
+
+3. Stimare, confrontare e propagare l’incertezza
+
+Il modello scelto, la Gumbel e il GEV vengono stimati sugli stessi dati; la differenza di AIC confronta il GEV, che ha un parametro in più, con la Gumbel, e valori negativi favoriscono il GEV. Il bootstrap parametrico simula 300 serie della stessa lunghezza dal modello stimato, le ristima e conserva i livelli di ritorno, da cui i quantili al 2,5% e al 97,5%. ripartizione calcola la probabilità di non superare il massimo osservato, e il reciproco del suo complemento dà il tempo di ritorno di quel valore secondo il modello.
+
+
+
+# Stima del modello scelto e confronto delle due stime con l'AIC; bootstrap parametrico: 300 serie della
+# stessa lunghezza simulate dal modello stimato, ristimate, danno l'intervallo dei livelli di ritorno.
+q <- stima(x, p$modello)
+gum <- stima(x, "gumbel")
+gev <- stima(x, "gev")
+periodi <- exp(seq(log(1.1), log(max(1000, p$tempo)), length.out = 40))
+boot <- t(replicate(300, {
+  qb <- stima(simula(q, n), p$modello)
+  sapply(c(p$tempo, periodi), livello, q = qb)
+}))
+ci <- quantile(boot[, 1], c(0.025, 0.975), names = FALSE)
+ripartizione <- function(v) {
+  z <- (v - q[1]) / q[2]
+  if (abs(q[3]) < 1e-8) return(exp(-exp(-z)))
+  t <- 1 + q[3] * z
+  if (t <= 0) return(if (q[3] < 0) 1 else 0)
+  exp(-t^(-1 / q[3]))
+}
+Fmax <- ripartizione(max(x))
+metrics <- metric(
+  "Anni analizzati" = n,
+  "Posizione" = f(q[1]),
+  "Scala" = f(q[2]),
+  "Forma" = f(q[3], 2),
+  "AIC del GEV meno AIC della Gumbel" = f(2 * (gev[4] + 3) - 2 * (gum[4] + 2), 2),
+  "Livello di ritorno" = f(livello(q, p$tempo)),
+  "Limite inferiore al 95%" = f(ci[1]),
+  "Limite superiore al 95%" = f(ci[2]),
+  "Massimo osservato" = f(max(x)),
+  "Tempo di ritorno del massimo osservato [anni]" =
+    if (Fmax < 1) f(1 / (1 - Fmax)) else "oltre il limite superiore",
+  "Limite superiore della distribuzione" = if (q[3] < 0) f(q[1] - q[2] / q[3]) else "assente",
+  "Probabilità di almeno un superamento in 50 anni [%]" =
+    f(100 * (1 - (1 - 1 / p$tempo)^50))
+)
+data <- data.frame(anno = d$anno, massimo = x, rango = rank(-x, ties.method = "first"),
+                   periodo_empirico = round((n + 1) / rank(-x, ties.method = "first"), 2))
+
+
+
+Con i parametri iniziali il livello di ritorno vale 7,6, fra 7,09 e 8,15.
+
+
+
+4. Rappresentare livelli, serie e quantili
+
+Il primo grafico riporta la curva dei livelli di ritorno sulla scala logaritmica del tempo, con la banda bootstrap e i massimi osservati nella posizione di Weibull, (n + 1)/rango. Il secondo mostra la serie dei massimi con il livello di ritorno scelto. Il terzo confronta i quantili del modello con i valori ordinati: punti lontani dalla bisettrice nella parte alta indicano una coda descritta male.
+
+
+
+# Livelli di ritorno stimati con la banda bootstrap e i massimi osservati in posizione di Weibull;
+# serie dei massimi annuali; quantili del modello contro valori osservati.
+curva <- data.frame(T = periodi, z = sapply(periodi, livello, q = q),
+                    basso = apply(boot[, -1], 2, quantile, 0.025),
+                    alto = apply(boot[, -1], 2, quantile, 0.975))
+g1 <- ggplot(curva, aes(T)) +
+  geom_ribbon(aes(ymin = basso, ymax = alto), fill = col_geo[1], alpha = 0.2) +
+  geom_line(aes(y = z), colour = col_geo[1], linewidth = 1) +
+  geom_point(data = data, aes(periodo_empirico, massimo), colour = col_geo[2], size = 1.8) +
+  geom_vline(xintercept = p$tempo, linetype = "dashed", colour = "grey45") +
+  scale_x_log10() +
+  labs(title = "Livelli di ritorno della magnitudo",
+       subtitle = paste("Modello", p$modello, "· banda bootstrap al 95% · punti: massimi osservati"),
+       x = "Tempo di ritorno [anni]", y = "Magnitudo")
+g2 <- ggplot(d, aes(anno, massimo)) +
+  geom_segment(aes(xend = anno, yend = min(massimo)), colour = "grey70") +
+  geom_point(colour = col_geo[1], size = 1.8) +
+  geom_hline(yintercept = livello(q, p$tempo), colour = col_geo[2], linetype = "dashed") +
+  labs(title = "Massimi annuali", subtitle = paste("Tratteggio: livello di ritorno a", p$tempo, "anni"),
+       x = "Anno", y = "Magnitudo")
+qq <- data.frame(teorico = sapply(seq_len(n) / (n + 1), function(pr) livello(q, 1 / (1 - pr))),
+                 osservato = sort(x))
+g3 <- ggplot(qq, aes(teorico, osservato)) + geom_abline(slope = 1, intercept = 0, colour = "grey50") +
+  geom_point(colour = col_geo[1], size = 2) +
+  labs(title = "Quantili del modello e osservati", subtitle = paste("Modello", p$modello),
+       x = "Quantile del modello", y = "Valore osservato")
+plots <- list(g1, g2, g3)
+
+
+
+Con la Gumbel la curva dei livelli di ritorno cresce in modo quasi lineare nel logaritmo del tempo, mentre i massimi osservati si appiattiscono attorno a 5,6 e restano sotto la banda per i tempi di ritorno superiori a circa 10 anni; nel grafico dei quantili i valori più alti cadono sotto la bisettrice.
+
+
+
+INTERPRETAZIONE
+
+Con la Gumbel il livello a 500 anni vale 7,6, con intervallo da 7,09 a 8,15, più di un’unità di magnitudo sopra il livello vero di 6,4, che l’intervallo esclude. La Gumbel cresce senza limite con il logaritmo del tempo di ritorno, mentre i massimi osservati si appiattiscono: secondo il modello il massimo del 1962, 6,2, ha un tempo di ritorno di 20,6 anni, molto meno dei 76 della sua posizione empirica in una serie di 75 anni.
+
+Il GEV stima una forma di −0,3 e un limite superiore della distribuzione a 6,38, e la differenza di AIC, −17, lo preferisce con chiarezza. Il livello a 500 anni scende a 6,16, fra 5,87 e 6,38: la forma stimata è più negativa di quella vera, −0,22, e il limite stimato cade sotto il livello vero, che anche questo intervallo esclude. I campioni del bootstrap provengono da una distribuzione che non supera mai 6,38, e meno del 2% delle repliche raggiunge 6,4. Il massimo del 1962, a 0,18 dal limite stimato, riceve un tempo di ritorno di 1045 anni, contro i 91 del generatore.
+
+A 50 anni, entro l’intervallo coperto dai dati, il GEV stima 5,93 e la Gumbel 6,59: la distanza fra i due modelli si riduce a meno della metà di quella a 500 anni, e i massimi osservati di 5,8 e 6,2, nelle posizioni di 38 e 76 anni, stanno più vicini al GEV. Il livello vero, 6,1, cade fra i due intervalli, da 5,76 a 6,07 e da 6,25 a 6,96, perché ciascun intervallo descrive l’incertezza entro il proprio modello. In 50 anni la probabilità di superare almeno una volta il livello a 500 anni è del 9,53%, quella di superare il livello a 50 anni del 63,6%.
+
+
+
+Il pacchetto extRemes stima GEV e Gumbel con la massima verosimiglianza e calcola intervalli dei livelli di ritorno anche con la verosimiglianza profilo.
+
+I modelli a soglia, con la distribuzione di Pareto generalizzata, usano tutti i valori sopra una soglia elevata e sfruttano più informazione dei massimi annuali.
+
+Se i massimi mostrano una tendenza, la posizione o la scala possono dipendere dal tempo, come nei modelli per sequenze non stazionarie descritti da Coles.
+
+
+
+LIMITI E CONTROLLI
+
+Leggere il tempo di ritorno come l’attesa garantita fra due eventi: un livello a 100 anni ha probabilità dell’1% in ogni anno, anche in quello successivo a un superamento.
+
+Estrapolare con la Gumbel a tempi di ritorno molto più lunghi della serie: la forma nulla è un’ipotesi forte sulla coda.
+
+Leggere l’intervallo bootstrap come incertezza completa: esso descrive la variabilità della stima entro il modello scelto e trascura quella sulla scelta del modello.

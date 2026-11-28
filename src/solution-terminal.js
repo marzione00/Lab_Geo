@@ -54,11 +54,14 @@
       case 'oggetto-erebo':
         return `Con le epoche fino al ${p.fine}, ${v('Epoche usate')} posizioni, l’adattamento kepleriano fornisce un periodo di ${v('Periodo [anni]')} anni, un’eccentricità di ${v('Eccentricità')} e un semiasse di ${v('Semiasse [mas]')} mas. Alla distanza di ${p.distanza} kpc la terza legge di Keplero restituisce ${v('Massa [milioni di masse solari]')} milioni di masse solari. L’errore relativo dovuto all’orbita (${v('Errore relativo dall’orbita')}) va confrontato con quello prodotto da un’incertezza di 0,1 kpc sulla distanza (${v('Errore relativo da 0,1 kpc di distanza')}): la massa cresce con il cubo della distanza, per cui l’incertezza dominante può provenire da una grandezza esterna all’orbita. Il chi quadrato ridotto vale ${v('Chi quadrato ridotto')}.`;
       default:
-        // World investigations carry their own reading: [[p.key]] is a parameter, [[name]] a computed quantity.
-        return (a?.reading || '').replace(/\[\[(.+?)\]\](?!\])/g, (_, k) =>
-          k.startsWith('p.') ? String(p[k.slice(2)] ?? 'non disponibile') : v(k),
-        );
+        return worldReading(a, p, v);
     }
+  }
+  // World investigations carry their own reading: [[p.key]] is a parameter, [[name]] a computed quantity.
+  function worldReading(a, p, v) {
+    return (a?.reading || '').replace(/\[\[(.+?)\]\](?!\])/g, (_, k) =>
+      k.startsWith('p.') ? String(p[k.slice(2)] ?? 'non disponibile') : String(v(k)).trim(),
+    );
   }
   function save(text, name) {
     const u = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),

@@ -10,7 +10,7 @@ const projects = fs
   .map(f => JSON.parse(fs.readFileSync('content/' + f)));
 const scope = { GEO_RESEARCH: projects };
 load(scope, 'html', 'planets', 'planet-families', 'research-projects', 'astro-model');
-test('Every optional world has a reproducible family and a real-data mission of the matching level', () => {
+test('Every optional world has a reproducible family and a mission or investigation of the matching level', () => {
   const families = new Set(),
     levels = new Set();
   let course = 0,
@@ -36,9 +36,48 @@ test('Every optional world has a reproducible family and a real-data mission of 
   assert.equal(optional, 88);
   assert.equal(families.size, 13);
   assert.equal(levels.size, 5);
-  const missions = projects.filter(p => !p.object);
+  const missions = projects.filter(p => !p.object && !p.synthetic);
   assert.equal(new Set(missions.map(p => p.level)).size, 5);
   assert.equal(missions.length, 5);
+});
+test('Each complementary world has its own synthetic investigation, except the five pilots and the twelve companions', () => {
+  const missions = projects.filter(p => !p.object && !p.synthetic),
+    worlds = projects.filter(p => !p.object && p.synthetic),
+    pilots = new Set(missions.map(p => p.worldId)),
+    ids = new Set(worlds.map(p => p.worldId)),
+    guides = JSON.parse(fs.readFileSync('content/solution-guides-research.json'));
+  assert.deepEqual(pilots, new Set(['M01-b', 'M03-b', 'M09-e', 'M14-c', 'M16-e']));
+  assert.equal(worlds.length, 71);
+  assert.equal(ids.size, worlds.length);
+  assert.deepEqual(ids, new Set(Object.keys(JSON.parse(fs.readFileSync('scripts/worlds/scenari.json')))));
+  let optional = 0;
+  for (const s of scope.GeoAstro.systems)
+    for (const p of s.planets) {
+      if (p.isTarget) continue;
+      optional++;
+      const companion = /^M(0[1-9]|1[0-2])-c$/.test(p.id);
+      assert.equal(ids.has(p.id), !companion && !pilots.has(p.id), p.id);
+      if (ids.has(p.id)) assert.equal(scope.GeoResearch.forWorld(p.id).id, 'mondo-' + p.id);
+    }
+  assert.equal(optional, 88);
+  for (const p of worlds) {
+    assert.equal(p.id, 'mondo-' + p.worldId);
+    assert.equal(p.module, p.worldId.split('-')[0]);
+    const provenance = JSON.parse(fs.readFileSync('assets/research/' + p.id + '/provenance.json'));
+    assert.equal(provenance.synthetic, true);
+    assert.equal(provenance.generator, 'scripts/worlds/genera.R');
+    assert(provenance.rows >= 8 && provenance.rows <= 10000);
+    assert.equal(
+      provenance.dataSha256,
+      crypto
+        .createHash('sha256')
+        .update(fs.readFileSync('assets/research/' + p.id + '/data.csv'))
+        .digest('hex'),
+    );
+    const g = guides[p.id];
+    assert(g && g.interpretation.length >= 1 && g.stages.length >= 3, p.id);
+    assert(!JSON.stringify(g).includes('[['), p.id);
+  }
 });
 test('Each notable object has a statistical case study on synthetic data from its scene model', () => {
   const studies = projects.filter(p => p.object);
@@ -70,7 +109,7 @@ test('Observed-data manifests, R sources and generated bundles agree', () => {
   for (const p of projects) {
     const path = 'assets/research/' + p.id + '/';
     const provenance = JSON.parse(fs.readFileSync(path + 'provenance.json'));
-    assert(provenance.rows > 20);
+    assert(provenance.rows > (p.synthetic && !p.object ? 7 : 20));
     assert(p.sources.every(s => new URL(s.url).protocol === 'https:'));
     assert(p.formula && p.formulaExplanation);
     assert.equal(p.code.trimEnd(), fs.readFileSync(path + 'source.R', 'utf8').trimEnd());

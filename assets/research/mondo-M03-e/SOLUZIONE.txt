@@ -1,0 +1,131 @@
+Il metano disciolto nelle pozze palustri di Lyra e
+
+GeoStat Lab · Marzio De Corato
+
+
+
+La scelta della scala e della rappresentazione decide che cosa un grafico rende visibile. La soluzione riassume ogni gruppo con mediana, quartili e asimmetria, confronta i gruppi con un test sui ranghi e costruisce la rappresentazione scelta insieme alla funzione di ripartizione empirica, che mostra tutte le misure senza raggrupparle in classi.
+
+
+
+SUGGERIMENTI
+
+1. Se i valori di un gruppo vanno da 1 a 300, quale parte del diagramma a scatola occupano i valori bassi nella scala lineare?
+
+2. Che cosa misura l’asimmetria, e perché il logaritmo la riduce quando i valori seguono una distribuzione lognormale?
+
+3. Il logaritmo cambia l’ordine delle misure? Che cosa implica per un test basato sui ranghi?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Riassumere i gruppi
+
+Il codice ordina i gruppi come nella realtà fisica, verifica che i valori siano positivi e, per ciascun gruppo, calcola numero di misure, mediana, primo e terzo quartile e asimmetria, sia dei valori sia dei loro logaritmi. L’asimmetria è il terzo momento centrato diviso per il cubo della deviazione standard: vale zero per una distribuzione simmetrica.
+
+
+
+# Misure di metano disciolto per stagione: valori positivi distribuiti su più ordini di grandezza.
+d <- data.frame(gruppo = factor(observations$stagione, levels = c("inverno", "primavera", "estate", "autunno")), valore = observations$metano_umolL)
+stopifnot(all(d$valore > 0), !anyNA(d$gruppo), nlevels(d$gruppo) >= 2)
+asimmetria <- function(x) mean((x - mean(x))^3) / sd(x)^3
+sintesi <- do.call(rbind, lapply(split(d, d$gruppo), function(s) data.frame(
+  gruppo = as.character(s$gruppo[1]), misure = nrow(s), mediana = median(s$valore),
+  q1 = unname(quantile(s$valore, 0.25)), q3 = unname(quantile(s$valore, 0.75)),
+  asimmetria_lineare = asimmetria(s$valore), asimmetria_log = asimmetria(log10(s$valore)))))
+
+
+
+Le misure sono 160, distribuite in 4 gruppi.
+
+
+
+2. Confrontare i gruppi
+
+kruskal.test confronta i ranghi delle misure fra i gruppi. Il codice individua i gruppi con la mediana più alta e più bassa, ne calcola il rapporto e cerca il gruppo con la dispersione relativa più bassa, misurata dallo scarto interquartile diviso per la mediana.
+
+
+
+# Test di Kruskal-Wallis sui ranghi: il risultato non dipende dalla scala scelta per il grafico.
+kw <- kruskal.test(valore ~ gruppo, data = d)
+alta <- which.max(sintesi$mediana)
+bassa <- which.min(sintesi$mediana)
+relativa <- (sintesi$q3 - sintesi$q1) / sintesi$mediana
+omogeneo <- which.min(relativa)
+metrics <- metric(
+  "Misure" = nrow(d),
+  "Gruppi" = nrow(sintesi),
+  "Gruppo con la mediana più alta" = sintesi$gruppo[alta],
+  "Mediana più alta [µmol/L]" = f(sintesi$mediana[alta]),
+  "Gruppo con la mediana più bassa" = sintesi$gruppo[bassa],
+  "Mediana più bassa [µmol/L]" = f(sintesi$mediana[bassa]),
+  "Rapporto fra le mediane estreme" = f(sintesi$mediana[alta] / sintesi$mediana[bassa]),
+  "Gruppo con la dispersione relativa più bassa" = sintesi$gruppo[omogeneo],
+  "Scarto interquartile su mediana più basso" = f(relativa[omogeneo], 2),
+  "Asimmetria media nella scala lineare" = f(mean(sintesi$asimmetria_lineare), 2),
+  "Asimmetria media nella scala logaritmica" = f(mean(sintesi$asimmetria_log), 2),
+  "Statistica di Kruskal-Wallis" = f(unname(kw$statistic)),
+  "Valore p di Kruskal-Wallis" = format(kw$p.value, digits = 3)
+)
+data <- sintesi
+data[, 3:7] <- round(data[, 3:7], 3)
+
+
+
+La mediana più alta appartiene a estate, 36,2 µmol/L, la più bassa a inverno, 1,31 µmol/L. Il test dà H = 84,7 e p = 3,01·10⁻¹⁸.
+
+
+
+3. Rappresentare le distribuzioni
+
+switch costruisce la rappresentazione scelta: diagrammi a scatola, punti sparsi, istogrammi per gruppo o densità sovrapposte. Nella scala logaritmica l’asse dei valori usa scale_y_log10 oppure scale_x_log10, a seconda dell’orientamento. stat_ecdf disegna per ogni gruppo la funzione di ripartizione empirica.
+
+
+
+# Rappresentazione scelta, nella scala scelta, e funzione di ripartizione empirica di ogni gruppo.
+logscala <- p$scala == "logaritmica"
+colori <- setNames(rep(col_geo, length.out = nlevels(d$gruppo)), levels(d$gruppo))
+g1 <- switch(p$geometria,
+  scatole = ggplot(d, aes(x = gruppo, y = valore)) + geom_boxplot(fill = col_geo[1], alpha = 0.35, outlier.colour = col_geo[2]),
+  punti = ggplot(d, aes(x = gruppo, y = valore)) + geom_jitter(width = 0.18, height = 0, colour = col_geo[1], alpha = 0.6, size = 1.8),
+  istogrammi = ggplot(d, aes(x = valore)) + geom_histogram(bins = 25, fill = col_geo[1], colour = NA) + facet_wrap(~gruppo, ncol = 1),
+  densita = ggplot(d, aes(x = valore, colour = gruppo)) + geom_density(linewidth = 1) + scale_colour_manual(values = colori))
+verticale <- p$geometria %in% c("scatole", "punti")
+if (logscala) g1 <- g1 + (if (verticale) scale_y_log10() else scale_x_log10())
+g1 <- g1 + labs(title = "Metano disciolto nelle pozze per stagione", subtitle = paste("Rappresentazione:", p$geometria, "· scala", p$scala),
+                x = if (verticale) NULL else "Metano disciolto [µmol/L]", y = if (verticale) "Metano disciolto [µmol/L]" else "Frequenza")
+g2 <- ggplot(d, aes(x = valore, colour = gruppo)) + stat_ecdf(linewidth = 1) +
+  scale_colour_manual(values = colori) +
+  labs(title = "Funzione di ripartizione empirica", subtitle = "Quota delle misure minori o uguali a ciascun valore",
+       x = "Metano disciolto [µmol/L]", y = "Quota cumulata")
+if (logscala) g2 <- g2 + scale_x_log10()
+plots <- list(g1, g2)
+
+
+
+Nella scala lineare i diagrammi a scatola dell’inverno e della primavera sono schiacciati in basso e le misure estive più alte appaiono come valori anomali; nella scala logaritmica le quattro scatole hanno ampiezze simili e la crescita verso l’estate è leggibile.
+
+
+
+INTERPRETAZIONE
+
+L’estate ha la mediana più alta, 36,2 µmol/L, l’inverno la più bassa, 1,31 µmol/L: un rapporto di 27,6. Una differenza di questo ordine si legge soltanto in una scala logaritmica, dove la distanza fra due valori dipende dal loro rapporto.
+
+L’asimmetria media passa da 4,1 nei valori originali a 0,68 nei logaritmi, mentre statistica e valore p del test restano identici nelle due scale, perché il logaritmo conserva l’ordine delle misure.
+
+
+
+Un diagramma a violino combina il diagramma a scatola con la densità; con pochi dati per gruppo i punti sparsi restano la rappresentazione più trasparente.
+
+Per confrontare i gruppi a due a due si usa il test di Wilcoxon con la correzione di Holm per i confronti multipli.
+
+
+
+LIMITI E CONTROLLI
+
+Nella scala lineare un diagramma a scatola di valori lognormali schiaccia i gruppi bassi contro lo zero e mostra come anomale molte misure regolari della coda destra.
+
+La densità stimata dipende dalla larghezza della finestra di lisciamento e può suggerire valori negativi per grandezze positive quando la scala è lineare.
+
+Un valore p molto piccolo indica che le differenze fra i gruppi difficilmente nascono dal caso; la loro entità si legge nelle mediane e nei quartili.

@@ -29,7 +29,7 @@
   }
   function index() {
     if (!missions.length) return '';
-    return html`<details class="research-index"><summary><span>MISSIONI SU DATI REALI</span><strong>Cinque progetti · da L1 a L5</strong><small>USGS · NASA/JPL · NOAA/NSIDC · NASA</small></summary><p class="research-intro">Scegli il grado di autonomia con cui vuoi lavorare. Le cinque missioni sono condivise dai mondi di pari livello; ciascuna conserva il campione osservato, la sua provenienza e il programma R che produce le figure.</p><div class="research-cards">${missions.map(p => html`<a href="#esplorazione/${p.worldId}"><span>L${p.level} · ${root.GeoFamilies.levels[p.level]}</span><strong>${p.title}</strong><small>${p.question}</small><b>Apri la missione ↗</b></a>`)}</div><p class="instrument-note">${root.GeoFamilies.note}</p></details>`;
+    return html`<details class="research-index"><summary><span>MISSIONI SU DATI REALI</span><strong>Cinque progetti · da L1 a L5</strong><small>USGS · NASA/JPL · NOAA/NSIDC · NASA</small></summary><p class="research-intro">Scegli il grado di autonomia con cui vuoi lavorare. Ogni missione si svolge su un mondo pilota del proprio livello e conserva il campione osservato, la sua provenienza e il programma R che produce le figure; gli altri mondi complementari propongono un’indagine propria su dati sintetici.</p><div class="research-cards">${missions.map(p => html`<a href="#esplorazione/${p.worldId}"><span>L${p.level} · ${root.GeoFamilies.levels[p.level]}</span><strong>${p.title}</strong><small>${p.question}</small><b>Apri la missione ↗</b></a>`)}</div><p class="instrument-note">${root.GeoFamilies.note}</p></details>`;
   }
   function script(p, params, body = p.code) {
     return (

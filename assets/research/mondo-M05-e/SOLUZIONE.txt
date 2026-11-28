@@ -1,0 +1,163 @@
+I nitrati nelle acque costiere di Nereide e
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Una stima senza incertezza non permette confronti. La soluzione calcola la media o la mediana di un campione, costruisce due intervalli di confidenza, analitico e bootstrap, e misura con una simulazione quante volte l’intervallo analitico contiene il valore dell’insieme completo delle misure, per campioni della stessa numerosità.
+
+
+
+SUGGERIMENTI
+
+1. Come cambia l’ampiezza dell’intervallo t quando il campione quadruplica?
+
+2. Che cosa rappresenta ciascuna replica bootstrap, e perché i suoi quantili delimitano un intervallo?
+
+3. Se i dati hanno una coda lunga, media e mediana del campione reagiscono allo stesso modo?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Scegliere campione e statistica
+
+Le misure sono registrate in ordine casuale: le prime n formano un campione casuale semplice dell’insieme completo. Il codice sceglie la funzione da stimare, media o mediana, e calcola il livello α dell’intervallo.
+
+
+
+# Le prime n misure del registro, raccolte in ordine casuale, formano il campione analizzato;
+# l'insieme delle misure fa da popolazione di riferimento per la simulazione della copertura.
+tutte <- observations$nitrati_umolL
+x <- tutte[seq_len(p$n)]
+statistica <- if (p$statistica == "media") mean else median
+stima <- statistica(x)
+livello <- as.numeric(p$livello)
+alfa <- 1 - livello
+
+
+
+Con i parametri iniziali il campione contiene 20 misure e la stima vale 8,826 µmol/L.
+
+
+
+2. Costruire l’intervallo analitico
+
+Per la media l’intervallo usa i quantili della t di Student con n − 1 gradi di libertà e l’errore standard s/√n. Per la mediana sceglie le statistiche d’ordine j e n − j + 1, con j dato dal quantile α/2 della binomiale con probabilità 1/2: il numero di misure sotto la mediana vera segue proprio questa distribuzione.
+
+
+
+# Intervallo analitico: t di Student per la media; per la mediana, intervallo fra due statistiche
+# d'ordine scelte con la distribuzione binomiale, valido senza ipotesi sulla forma dei dati.
+analitico <- function(x) {
+  n <- length(x)
+  if (p$statistica == "media") return(mean(x) + c(-1, 1) * qt(1 - alfa / 2, n - 1) * sd(x) / sqrt(n))
+  s <- sort(x)
+  j <- max(qbinom(alfa / 2, n, 0.5), 1)
+  c(s[j], s[n - j + 1])
+}
+ic_analitico <- analitico(x)
+
+
+
+L’intervallo analitico va da 5,938 a 11,71 µmol/L.
+
+
+
+3. Ricampionare con reinserimento
+
+replicate ricalcola 2000 volte la statistica su campioni della stessa numerosità estratti con reinserimento; i quantili α/2 e 1 − α/2 delle repliche delimitano l’intervallo percentile, e la loro deviazione standard stima l’errore standard.
+
+
+
+# Intervallo bootstrap percentile: 2000 ricampionamenti con reinserimento del campione.
+B <- 2000
+repliche <- replicate(B, statistica(sample(x, replace = TRUE)))
+ic_boot <- unname(quantile(repliche, c(alfa / 2, 1 - alfa / 2)))
+
+
+
+L’intervallo bootstrap va da 6,308 a 11,71 µmol/L, con un errore standard di 1,35 µmol/L.
+
+
+
+4. Simulare la copertura
+
+Il codice estrae 400 campioni di n misure dall’insieme completo, calcola per ciascuno l’intervallo analitico e conta quante volte contiene la statistica dell’insieme completo. Una frazione vicina al livello scelto indica un metodo affidabile per quella numerosità.
+
+
+
+# Copertura simulata: 400 campioni di n misure estratti dall'insieme completo, contati quando
+# l'intervallo analitico contiene la statistica dell'insieme completo.
+vero <- statistica(tutte)
+coperti <- replicate(400, { y <- sample(tutte, p$n, replace = TRUE); ic <- analitico(y); ic[1] <= vero && vero <= ic[2] })
+metrics <- metric(
+  "Misure usate" = p$n,
+  "Stima [µmol/L]" = f(stima, 4),
+  "Intervallo analitico, limite inferiore [µmol/L]" = f(ic_analitico[1], 4),
+  "Intervallo analitico, limite superiore [µmol/L]" = f(ic_analitico[2], 4),
+  "Intervallo bootstrap, limite inferiore [µmol/L]" = f(ic_boot[1], 4),
+  "Intervallo bootstrap, limite superiore [µmol/L]" = f(ic_boot[2], 4),
+  "Errore standard bootstrap [µmol/L]" = f(sd(repliche), 3),
+  "Valore sull’insieme completo [µmol/L]" = f(vero, 4),
+  "Copertura simulata dell’intervallo analitico" = f(mean(coperti), 3)
+)
+data <- data.frame(misura = seq_along(x), valore = x)
+
+
+
+Il valore dell’insieme completo è 8,584 µmol/L, e l’intervallo analitico lo contiene in una frazione 0,877 dei campioni simulati.
+
+
+
+5. Rappresentare stima e repliche
+
+Il primo grafico riporta l’istogramma del campione, la stima e i due intervalli sotto l’asse. Il secondo mostra la distribuzione delle repliche bootstrap con i limiti percentili e il valore dell’insieme completo.
+
+
+
+# Campione con la stima e i due intervalli; distribuzione bootstrap della statistica.
+limiti <- data.frame(metodo = c("Analitico", "Bootstrap"), basso = c(ic_analitico[1], ic_boot[1]),
+                     alto = c(ic_analitico[2], ic_boot[2]), y = c(-0.04, -0.08))
+g1 <- ggplot(data.frame(x = x), aes(x = x)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 25, fill = col_geo[1], alpha = 0.55) +
+  geom_vline(xintercept = stima, colour = col_geo[2], linewidth = 1) +
+  geom_errorbarh(data = limiti, aes(xmin = basso, xmax = alto, y = y * max(density(x)$y), colour = metodo),
+                 inherit.aes = FALSE, height = 0, linewidth = 1.6) +
+  scale_colour_manual(values = c(Analitico = col_geo[3], Bootstrap = col_geo[4])) +
+  labs(title = "Nitrati nei prelievi del campione", subtitle = paste0(p$n, " misure; linea: ", p$statistica, "; barre: intervalli al ", livello * 100, "%"),
+       x = "Nitrati [µmol/L]", y = "Densità")
+g2 <- ggplot(data.frame(r = repliche), aes(x = r)) +
+  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +
+  geom_vline(xintercept = ic_boot, linetype = 2, colour = col_geo[4]) +
+  geom_vline(xintercept = vero, colour = col_geo[2], linewidth = 1) +
+  labs(title = paste("Distribuzione bootstrap della", p$statistica),
+       subtitle = "Tratteggi: intervallo percentile; linea: valore sull’insieme completo",
+       x = "Nitrati [µmol/L]", y = "Repliche")
+plots <- list(g1, g2)
+
+
+
+L’istogramma ha una coda lunga a destra, e con 20 prelievi anche la distribuzione bootstrap della media resta asimmetrica.
+
+
+
+INTERPRETAZIONE
+
+Con 20 prelievi la media vale 8,826 µmol/L e l’intervallo t al 95% va da 5,938 a 11,71 µmol/L. Nella simulazione questo intervallo contiene la media dell’insieme completo, 8,584 µmol/L, in una frazione 0,877 dei campioni, sotto il valore nominale di 0,95; con 10 prelievi la copertura vale 0,85, con 300 0,938. La coda destra rende asimmetrica la distribuzione della media campionaria, e l’intervallo t, simmetrico, la descrive male nei campioni piccoli. La mediana, 6,775 µmol/L con 20 prelievi, risente meno della coda.
+
+
+
+L’intervallo bootstrap t, che studentizza ogni replica, e l’intervallo BCa correggono distorsione e asimmetria e hanno coperture più vicine al valore nominale nei campioni piccoli.
+
+Per dati lognormali un intervallo per la media geometrica si ottiene dall’intervallo t dei logaritmi, riportato nelle unità originali con la potenza di 10.
+
+
+
+LIMITI E CONTROLLI
+
+Nei campioni piccoli l’intervallo bootstrap percentile tende a essere troppo stretto, perché la variabilità delle repliche sottostima quella delle stime.
+
+La copertura simulata usa l’insieme delle misure come popolazione: il suo valore è a sua volta una stima, con la propria incertezza.
+
+Il livello del 95% descrive il metodo applicato a molti campioni; per un singolo intervallo già calcolato il valore vero è dentro oppure fuori.

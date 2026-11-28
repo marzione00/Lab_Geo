@@ -1,0 +1,186 @@
+L’età della base di una sequenza di loess di Chronos f
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un archivio sedimentario registra il tempo nella profondità, ma soltanto alcuni livelli sono datati. La soluzione costruisce un modello età-profondità dalle ancore, propaga le loro incertezze con simulazioni, assegna un’età a ogni campione del proxy e stima la durata di un intervallo mantenendo la covarianza fra i suoi estremi.
+
+
+
+SUGGERIMENTI
+
+1. Se entrambi gli estremi di un intervallo cadono fra le stesse due ancore, gli errori delle loro età sono indipendenti?
+
+2. Che cosa indica una datazione più antica di quella di uno strato sottostante?
+
+3. Campioni equidistanti in profondità sono equidistanti nel tempo?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Separare ancore e campioni
+
+Il codice divide le righe in ancore e campioni, ordina le ancore per profondità, rimuove quella indicata dal controllo e verifica che restino almeno tre ancore con deviazioni standard positive.
+
+
+
+# Sezione: le righe di tipo ancora portano profondità, età e deviazione standard delle datazioni,
+# quelle di tipo campione profondità e valore del proxy. L'ancora esclusa è numerata dall'alto.
+anc <- observations[observations$tipo == "ancora", ]
+cmp <- observations[observations$tipo == "campione", ]
+anc <- anc[order(anc$profondita), ]
+usate <- if (p$esclusa > 0) anc[-p$esclusa, ] else anc
+stopifnot(nrow(usate) >= 3, all(usate$sd_anni > 0), !anyNA(cmp$proxy))
+
+
+
+Con i parametri iniziali il modello usa 6 ancore.
+
+
+
+2. Costruire il modello e simulare le ancore
+
+prolunga interpola linearmente e, oltre le ancore estreme, prosegue con i segmenti terminali. Con la regressione, lm.wfit stima la retta pesata con 1/sd². La matrice E contiene 2000 estrazioni delle età delle ancore; con l’interpolazione si conservano soltanto quelle con età crescenti. Per ogni simulazione eta_a calcola le età di tutte le profondità richieste.
+
+
+
+# Modello età-profondità: interpolazione lineare fra le ancore, prolungata oltre le estreme con i segmenti
+# terminali, oppure retta dei minimi quadrati pesati con 1/sd². Ogni simulazione estrae le età delle ancore
+# dalle loro distribuzioni normali; con l'interpolazione si scartano le simulazioni con età non crescenti.
+prolunga <- function(x, y, z) {
+  out <- approx(x, y, z)$y
+  k <- length(x)
+  sopra <- z < x[1]
+  sotto <- z > x[k]
+  out[sopra] <- y[1] + (z[sopra] - x[1]) * (y[2] - y[1]) / (x[2] - x[1])
+  out[sotto] <- y[k] + (z[sotto] - x[k]) * (y[k] - y[k - 1]) / (x[k] - x[k - 1])
+  out
+}
+eta_a <- function(e, z) {
+  if (p$modello == "interpolazione") return(prolunga(usate$profondita, e, z))
+  b <- lm.wfit(cbind(1, usate$profondita), e, 1 / usate$sd_anni^2)$coefficients
+  b[1] + b[2] * z
+}
+simulazioni <- 2000
+k <- nrow(usate)
+E <- matrix(rnorm(simulazioni * k, rep(usate$eta_anni, simulazioni), rep(usate$sd_anni, simulazioni)),
+            simulazioni, k, byrow = TRUE)
+if (p$modello == "interpolazione") E <- E[apply(E, 1, function(e) all(diff(e) > 0)), , drop = FALSE]
+stopifnot(nrow(E) >= 50)
+z <- c(p$profondita, 720, 880, usate$profondita, cmp$profondita)
+A <- t(apply(E, 1, eta_a, z = z))
+
+
+
+Simulazioni accettate con i parametri iniziali: 88,7%.
+
+
+
+3. Riassumere età, durate e accordo
+
+I quantili delle simulazioni danno l’età mediana e l’intervallo al 95% della profondità scelta. La durata dell’intervallo si calcola come differenza delle età entro la stessa simulazione; rimescolando con sample le età dell’estremo superiore si ottiene la durata con estremi indipendenti. Lo scarto normalizzato misura in deviazioni standard la distanza fra le ancore e il modello mediano.
+
+
+
+# Età della profondità scelta; durata dell'intervallo fra 720 e 880 cm calcolata entro ogni
+# simulazione oppure con estremi presi da simulazioni diverse; accordo delle ancore con il modello mediano.
+q <- function(x) quantile(x, c(0.025, 0.5, 0.975), names = FALSE)
+eta_p <- q(A[, 1])
+durata <- A[, 3] - A[, 2]
+indipendente <- A[, 3] - sample(A[, 2])
+mediana <- apply(A, 2, median)
+residui <- (mediana[3 + seq_len(k)] - usate$eta_anni) / usate$sd_anni
+eta_c <- mediana[-(1:(3 + k))]
+fuori <- p$profondita < min(usate$profondita) || p$profondita > max(usate$profondita)
+metrics <- metric(
+  "Ancore usate" = k,
+  "Simulazioni accettate [%]" = f(100 * nrow(E) / simulazioni),
+  "Età mediana alla profondità scelta [anni]" = round(eta_p[2]),
+  "Limite inferiore al 95% [anni]" = round(eta_p[1]),
+  "Limite superiore al 95% [anni]" = round(eta_p[3]),
+  "Estrapolazione" = if (fuori) "sì" else "no",
+  "Durata dell’intervallo [anni]" = round(median(durata)),
+  "Ampiezza al 95% della durata [anni]" = round(diff(q(durata)[c(1, 3)])),
+  "Ampiezza al 95% con estremi indipendenti [anni]" = round(diff(q(indipendente)[c(1, 3)])),
+  "Tasso di accumulo nell’intervallo [cm per secolo]" = f(100 * (880 - 720) / median(durata)),
+  "Scarto normalizzato medio delle ancore" = f(sqrt(mean(residui^2))),
+  "Passo temporale massimo fra campioni [anni]" = round(max(diff(eta_c))),
+  "Passo temporale minimo fra campioni [anni]" = round(min(diff(eta_c)))
+)
+data <- data.frame(profondita = cmp$profondita, eta_mediana = round(eta_c), proxy = cmp$proxy)
+
+
+
+L’intervallo fra 720 e 880 cm dura 15979 anni.
+
+
+
+4. Rappresentare modello, proxy e durate
+
+Il primo grafico riporta la banda al 95% del modello, la curva mediana e le ancore con barre di due deviazioni standard, con la profondità verso il basso. Il secondo riporta il proxy sulle età mediane dei campioni e l’intervallo studiato. Il terzo confronta le distribuzioni della durata nei due modi di propagare l’incertezza.
+
+
+
+# Modello età-profondità con la banda al 95% e le ancore; proxy sulla scala del tempo con l'intervallo
+# fra 720 e 880 cm; distribuzioni della durata con estremi della stessa simulazione e indipendenti.
+fascia <- data.frame(prof = z[-(1:(3 + k))], basso = apply(A[, -(1:(3 + k))], 2, quantile, 0.025),
+                     mediana = eta_c, alto = apply(A[, -(1:(3 + k))], 2, quantile, 0.975))
+anc$stato <- ifelse(seq_len(nrow(anc)) == p$esclusa, "Esclusa", "Usata")
+g1 <- ggplot(fascia, aes(prof)) +
+  geom_ribbon(aes(ymin = basso, ymax = alto), fill = col_geo[1], alpha = 0.25) +
+  geom_line(aes(y = mediana), colour = col_geo[1], linewidth = 1) +
+  geom_pointrange(data = anc, aes(x = profondita, y = eta_anni, ymin = eta_anni - 2 * sd_anni,
+                                  ymax = eta_anni + 2 * sd_anni, colour = stato), inherit.aes = FALSE) +
+  geom_vline(xintercept = p$profondita, linetype = "dashed", colour = "grey45") +
+  scale_colour_manual(values = c("Usata" = "#122D3B", "Esclusa" = col_geo[2]), drop = FALSE) +
+  scale_x_reverse() + coord_flip() +
+  labs(title = "Modello età-profondità", subtitle = paste("Modello:", p$modello, "· banda al 95% · barre: ±2 sd"),
+       x = "Profondità [cm]", y = "Età [anni]")
+lim <- median(A[, 2])
+lim2 <- median(A[, 3])
+g2 <- ggplot(data, aes(eta_mediana, proxy)) +
+  annotate("rect", xmin = lim, xmax = lim2, ymin = -Inf, ymax = Inf, fill = col_geo[2], alpha = 0.15) +
+  geom_line(colour = "grey60", linewidth = 0.4) + geom_point(colour = col_geo[1], size = 1.2) +
+  labs(title = "Proxy sulla scala del tempo",
+       subtitle = "Età mediane dei campioni · area: intervallo fra 720 e 880 cm",
+       x = "Età [anni]", y = "Suscettività magnetica [10⁻⁸ m³/kg]")
+durate <- data.frame(d = c(durata, indipendente),
+                     modo = rep(c("Estremi della stessa simulazione", "Estremi indipendenti"),
+                                each = length(durata)))
+g3 <- ggplot(durate, aes(d, fill = modo)) + geom_density(alpha = 0.45, colour = NA) +
+  scale_fill_manual(values = col_geo[1:2]) +
+  labs(title = "Durata dell’intervallo", subtitle = "Fra 720 e 880 cm", x = "Durata [anni]",
+       y = "Densità")
+plots <- list(g1, g2, g3)
+
+
+
+Sotto l’ultima ancora la banda del modello si allarga rapidamente; la suscettività magnetica sale nel paleosuolo, e le durate del paleosuolo hanno distribuzioni ampie in entrambi i modi di calcolo.
+
+
+
+INTERPRETAZIONE
+
+Prolungando l’ultimo segmento, l’interpolazione attribuisce alla base un’età mediana di 77690 anni, con intervallo da 63948 a 92224 anni; il generatore assegna a 1150 cm 67 500 anni. La retta pesata stima 57911 anni con un intervallo più stretto, da 53309 a 62353 anni, che esclude il valore del generatore: la retta impone un tasso medio a tutta la sezione, e il suo scarto normalizzato medio vale 1,66.
+
+Il paleosuolo fra 720 e 880 cm dura 15979 anni con l’interpolazione e 8007 anni con la retta, contro i circa 21 600 anni del generatore: con datazioni distanti 170 e 230 cm, nessuno dei due modelli confina il rallentamento entro il paleosuolo. Una sedimentazione episodica richiede datazioni fitte proprio dove il tasso cambia.
+
+
+
+I modelli bayesiani, come rbacon e Bchron, impongono che l’età cresca con la profondità e descrivono l’accumulo come un processo con memoria.
+
+Una spline di lisciamento attraversa le ancore con pendenza continua e richiede la scelta del grado di lisciamento.
+
+Le datazioni al radiocarbonio si calibrano con le curve IntCal prima di costruire il modello, per esempio con il pacchetto rintcal.
+
+
+
+LIMITI E CONTROLLI
+
+Combinare le incertezze dei due estremi di una durata come se fossero indipendenti ignora la covarianza dovuta alle ancore comuni.
+
+Una retta unica attribuisce un tasso di accumulo costante anche dove l’archivio cresce a velocità diverse.
+
+Prolungare il modello oltre l’ancora più profonda presuppone che il tasso dell’ultimo segmento resti invariato.

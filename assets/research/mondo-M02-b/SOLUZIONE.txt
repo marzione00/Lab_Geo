@@ -1,0 +1,149 @@
+Il registro delle temperature delle fumarole di Keplero b
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Prima di qualsiasi analisi un registro di campagna va letto, controllato e reso coerente. La soluzione conta le anomalie del registro grezzo, scrive due funzioni riutilizzabili, una per la pulizia e una per la sintesi per stazione, e misura quanto ciascun passaggio di pulizia sposta le medie.
+
+
+
+SUGGERIMENTI
+
+1. Che cosa succede alla media di una stazione se un codice −999 viene sommato come un numero qualsiasi?
+
+2. Quale funzione di R individua le righe che ripetono una combinazione già vista di stazione e data?
+
+3. Perché scrivere la pulizia come una funzione con argomenti rende più semplice e più sicuro il confronto fra scelte diverse?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Esaminare il registro grezzo
+
+Il codice converte la colonna data in date, dichiara il codice dei dati mancanti e conta tre anomalie: le combinazioni ripetute di stazione e data, i valori uguali al codice e le registrazioni in unità diverse da °C.
+
+
+
+# Registro grezzo: una riga per stazione e data, con l'unità dichiarata da ciascuna registrazione.
+grezzo <- observations
+grezzo$data <- as.Date(grezzo$data)
+codice_mancante <- -999
+stopifnot(all(c("stazione", "data", "valore", "unita") %in% names(grezzo)))
+ripetute <- sum(duplicated(grezzo[, c("stazione", "data")]))
+mancanti <- sum(grezzo$valore == codice_mancante)
+altre_unita <- sum(grezzo$unita != "°C")
+
+
+
+Il registro contiene 630 righe: 30 ripetute, 19 codici di dato mancante e 59 registrazioni in un’altra unità.
+
+
+
+2. Scrivere le funzioni
+
+conversioni è una lista di funzioni, una per unità, che riportano ogni valore in °C. pulisci applica i tre passaggi secondo gli argomenti: sostituisce il codice con NA, converte i valori con mapply, che chiama riga per riga la funzione dell’unità dichiarata, ed elimina le righe che duplicated segnala come ripetute. riassumi divide i valori per stazione con split e calcola numero di misure valide, media, mediana e massimo.
+
+
+
+# Funzioni di pulizia e di sintesi: ciascuna scelta del controllo attiva o disattiva un passaggio.
+conversioni <- list("°C" = function(v) v, "K" = function(v) v - 273.15)
+pulisci <- function(d, sentinella, unita, duplicati) {
+  if (sentinella == "escluso") d$valore[d$valore == codice_mancante] <- NA
+  if (unita == "convertite") d$valore <- mapply(function(v, u) conversioni[[u]](v), d$valore, d$unita)
+  if (duplicati == "rimosse") d <- d[!duplicated(d[, c("stazione", "data")]), ]
+  d
+}
+riassumi <- function(d) {
+  s <- split(d$valore, d$stazione)
+  data.frame(stazione = names(s), misure = sapply(s, function(v) sum(!is.na(v))),
+             media = sapply(s, mean, na.rm = TRUE), mediana = sapply(s, median, na.rm = TRUE),
+             massimo = sapply(s, max, na.rm = TRUE), row.names = NULL)
+}
+
+
+
+Le funzioni non producono risultati finché non vengono chiamate: la stessa coppia serve sia per le scelte correnti sia per la pulizia completa di confronto.
+
+
+
+3. Confrontare le scelte
+
+Il codice applica pulisci con le scelte dei controlli e, separatamente, con tutti i passaggi attivi; lo scarto massimo fra le medie di stazione misura l’effetto delle scelte correnti.
+
+
+
+# Registro con le scelte correnti e registro con tutti i passaggi di pulizia, per confrontare le medie.
+pulito <- pulisci(grezzo, p$sentinella, p$unita, p$duplicate)
+sintesi <- riassumi(pulito)
+completo <- riassumi(pulisci(grezzo, "escluso", "convertite", "rimosse"))
+scarto <- max(abs(sintesi$media - completo$media))
+alta <- which.max(sintesi$media)
+metrics <- metric(
+  "Righe nel registro" = nrow(grezzo),
+  "Righe ripetute" = ripetute,
+  "Codici di dato mancante" = mancanti,
+  "Registrazioni in altre unità" = altre_unita,
+  "Righe analizzate" = nrow(pulito),
+  "Media complessiva [°C]" = f(mean(pulito$valore, na.rm = TRUE), 4),
+  "Stazione con la media più alta" = sintesi$stazione[alta],
+  "Media più alta [°C]" = f(sintesi$media[alta], 4),
+  "Scarto massimo dalle medie con pulizia completa [°C]" = f(scarto, 3)
+)
+data <- sintesi
+data[, 3:5] <- round(data[, 3:5], 3)
+
+
+
+Con la pulizia completa la media complessiva vale 252,6 °C e la stazione con la media più alta è F4, con 409,9 °C.
+
+
+
+4. Rappresentare serie e medie
+
+Il primo grafico riporta in pannelli separati, ciascuno con la propria scala verticale, le serie delle stazioni dopo le scelte correnti; il secondo confronta le medie di stazione con quelle della pulizia completa.
+
+
+
+# Serie delle stazioni dopo le scelte correnti e confronto delle medie con la pulizia completa.
+g1 <- ggplot(pulito[!is.na(pulito$valore), ], aes(x = data, y = valore)) +
+  geom_line(colour = col_geo[1], linewidth = 0.5) + facet_wrap(~stazione, scales = "free_y") +
+  scale_x_date(breaks = scales::breaks_pretty(3), labels = scales::label_date_short()) +
+  theme(axis.text = element_text(size = 10)) +
+  labs(title = "Temperature giornaliere delle fumarole", subtitle = paste("Codice mancante:", p$sentinella, "· unità:", p$unita, "· righe ripetute:", p$duplicate),
+       x = NULL, y = "Temperatura [°C]")
+confronto <- rbind(data.frame(stazione = sintesi$stazione, media = sintesi$media, versione = "Scelte correnti"),
+                   data.frame(stazione = completo$stazione, media = completo$media, versione = "Pulizia completa"))
+g2 <- ggplot(confronto, aes(x = stazione, y = media, fill = versione)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
+  scale_fill_manual(values = c("Scelte correnti" = col_geo[2], "Pulizia completa" = col_geo[1])) +
+  labs(title = "Media per stazione", subtitle = "Scelte correnti e registro con tutti i passaggi di pulizia",
+       x = NULL, y = "Media [°C]")
+plots <- list(g1, g2)
+
+
+
+Con la pulizia completa le quattro serie stanno su livelli ben distinti; con le unità ignorate la serie di F3 salta di 273 gradi fra il quarantesimo e il novantacinquesimo giorno.
+
+
+
+INTERPRETAZIONE
+
+Con la pulizia completa la fumarola più calda è F4, con una media di 409,9 °C. Se le registrazioni in kelvin restano come sono, la media di F3 cresce di circa 100 °C, perché per 56 giorni su 150 i suoi valori sono più alti di 273,15: F3 diventa la fumarola più calda, con 426,3 °C, e l’errore di unità cambia la graduatoria. Il codice −999 lasciato nel calcolo sposta le medie fino a 65,7 °C, le righe ripetute soltanto di 0,203 °C.
+
+
+
+Con il pacchetto dplyr la stessa pulizia si scrive come catena di filter, mutate, distinct e summarise: il risultato coincide e la sequenza dei passaggi resta esplicita.
+
+I codici di dato mancante possono essere dichiarati già in lettura, con l’argomento na.strings di read.csv.
+
+
+
+LIMITI E CONTROLLI
+
+Un codice numerico di dato mancante lasciato nel calcolo può produrre medie plausibili in apparenza: va cercato prima di ogni sintesi.
+
+duplicated conserva la prima occorrenza di ogni combinazione: se due righe ripetute contengono valori diversi, la scelta di quale conservare va documentata.
+
+Una conversione che sposta lo zero della scala, come quella da kelvin a gradi Celsius, richiede una sottrazione oltre all’eventuale fattore moltiplicativo.

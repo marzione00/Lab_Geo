@@ -4,7 +4,8 @@ source('R/lab-common.R')
 files <- list.files('content', '^research-.*[.]json$', full.names=TRUE)
 # Con un argomento controlla soltanto i progetti corrispondenti e non aggiorna qa/research-r.json.
 filtro <- commandArgs(TRUE)
-if (length(filtro)) files <- files[grepl(filtro[1], files)] else stopifnot(length(files)==10)
+if (length(filtro)) files <- files[grepl(filtro[1], files)] else
+  stopifnot(length(files) == 10 + length(fromJSON('scripts/worlds/scenari.json')))
 results <- list(); locale_checks <- list()
 for (file in files) {
   a <- fromJSON(file,simplifyVector=FALSE)

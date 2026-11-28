@@ -1,0 +1,229 @@
+Sedimenti fluviali e substrato dei bacini di Ione b
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Quando ogni campione è descritto da molte variabili, l’analisi delle componenti principali cerca le poche direzioni lungo cui i campioni differiscono di più, e il raggruppamento cerca insiemi di campioni simili fra loro. La soluzione prepara le variabili, legge le componenti attraverso i pesi delle variabili, forma i gruppi e li confronta con una classificazione indipendente, che il calcolo non usa.
+
+
+
+SUGGERIMENTI
+
+1. Se una variabile ha una varianza cento volte maggiore delle altre, quale direzione sceglie la prima componente quando le variabili restano nelle unità originali?
+
+2. La classe di ciascun campione non entra nel calcolo dei gruppi: perché il confronto con essa costituisce una verifica indipendente?
+
+3. Una silhouette media più alta con due gruppi che con tre: che cosa suggerisce sulla struttura dei dati?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Scegliere e preparare le variabili
+
+Il codice seleziona le colonne numeriche, verifica l’assenza di valori mancanti e la positività delle variabili da trasformare, applica i logaritmi decimali quando la preparazione è logaritmica e poi centra le colonne con scale; la divisione per la deviazione standard avviene in tutte le preparazioni tranne quella dei valori originali. La colonna classe resta fuori dalla matrice.
+
+
+
+# Sedimenti fluviali: la colonna classe (substrato del bacino letto sulla carta geologica) resta fuori dall'analisi e serve soltanto al
+# confronto finale. Nella preparazione logaritmica le variabili positive e asimmetriche passano ai log10.
+v <- if (p$variabili == "tutte") c("Cr_ppm", "Ni_ppm", "V_ppm", "Rb_ppm", "U_ppm", "Zr_ppm", "Pb_ppm", "Zn_ppm") else c("Cr_ppm", "Ni_ppm", "V_ppm", "Rb_ppm", "U_ppm", "Zr_ppm")
+logv <- intersect(v, c("Cr_ppm", "Ni_ppm", "V_ppm", "Rb_ppm", "U_ppm", "Zr_ppm", "Pb_ppm", "Zn_ppm"))
+X <- as.matrix(observations[, v])
+stopifnot(!anyNA(X), all(X[, logv] > 0))
+if (p$trasformazione == "log") X[, logv] <- log10(X[, logv])
+Z <- scale(X, center = TRUE, scale = p$trasformazione != "originali")
+
+
+
+Con i parametri iniziali entrano nell’analisi 76 campioni e 8 variabili.
+
+
+
+2. Calcolare le componenti principali
+
+prcomp ruota la matrice preparata sulle direzioni di massima varianza: rotation contiene i pesi delle variabili, x le coordinate dei campioni, sdev le deviazioni standard delle componenti. Il segno di ogni componente è arbitrario, per cui il codice lo fissa rendendo positivo il peso maggiore in valore assoluto; quota converte le varianze in percentuali.
+
+
+
+# Componenti principali della matrice preparata. Il segno di ogni componente è arbitrario: lo si fissa
+# in modo che la variabile con il peso maggiore in valore assoluto abbia peso positivo.
+pca <- prcomp(Z, center = FALSE, scale. = FALSE)
+segno <- apply(pca$rotation, 2, function(r) sign(r[which.max(abs(r))]))
+pca$rotation <- sweep(pca$rotation, 2, segno, `*`)
+pca$x <- sweep(pca$x, 2, segno, `*`)
+quota <- 100 * pca$sdev^2 / sum(pca$sdev^2)
+principale <- function(j) rownames(pca$rotation)[which.max(abs(pca$rotation[, j]))]
+
+
+
+La prima componente spiega il 58,9% della varianza e la variabile con il peso maggiore è Ni_ppm, con peso 0,447.
+
+
+
+3. Formare i gruppi
+
+kmeans cerca k centri che minimizzano la somma dei quadrati delle distanze dei campioni dal proprio centro; con nstart = 25 ripete la ricerca da 25 partenze casuali e conserva la soluzione migliore. hclust con method = "ward.D2" unisce a ogni passo i due gruppi la cui fusione aumenta meno la varianza interna, e cutree taglia l’albero in k gruppi. I gruppi vengono numerati nell’ordine della loro coordinata media sulla prima componente.
+
+
+
+# Gruppi nello spazio completo della matrice preparata: k-medie con 25 partenze oppure legame di Ward.
+gruppo <- if (p$metodo == "kmedie") kmeans(Z, centers = p$k, nstart = 25)$cluster else
+  cutree(hclust(dist(Z), method = "ward.D2"), k = p$k)
+gruppo <- rank(tapply(pca$x[, 1], gruppo, mean))[gruppo]
+
+
+
+I gruppi contengono 50, 6, 20 campioni.
+
+
+
+4. Misurare separazione e accordo
+
+Per ogni campione la silhouette confronta la distanza media dai campioni del proprio gruppo con quella dal gruppo più vicino. L’indice di Rand corretto conta le coppie di campioni che le due classificazioni trattano allo stesso modo, nello stesso gruppo o in gruppi diversi, e sottrae il valore atteso per una ripartizione casuale: vale 1 per un accordo perfetto e circa 0 per un accordo pari al caso.
+
+
+
+# Silhouette: per ogni campione confronta la distanza media dal proprio gruppo (a) con quella dal gruppo
+# vicino più prossimo (b). L'indice di Rand corretto misura l'accordo con la classe di campo.
+D <- as.matrix(dist(Z))
+sil <- sapply(seq_len(nrow(Z)), function(i) {
+  propri <- gruppo == gruppo[i] & seq_len(nrow(Z)) != i
+  if (!any(propri)) return(0)
+  a <- mean(D[i, propri])
+  b <- min(tapply(D[i, gruppo != gruppo[i]], gruppo[gruppo != gruppo[i]], mean))
+  (b - a) / max(a, b)
+})
+coppie <- function(x) sum(x * (x - 1) / 2)
+tab <- table(observations$classe, gruppo)
+attese <- coppie(rowSums(tab)) * coppie(colSums(tab)) / coppie(nrow(Z))
+ari <- (coppie(tab) - attese) / ((coppie(rowSums(tab)) + coppie(colSums(tab))) / 2 - attese)
+
+
+
+La silhouette media vale 0,544 e l’indice di Rand corretto 0,429.
+
+
+
+5. Riassumere i risultati
+
+metric raccoglie le quote di varianza, il numero di componenti necessario per l’80% della varianza, le variabili dominanti delle prime due componenti, la numerosità dei gruppi e le due misure di qualità. La tabella data conserva per ogni campione la classe, le prime due coordinate, il gruppo e la silhouette.
+
+
+
+# Risultati: quota di varianza delle componenti, variabili dominanti, gruppi e accordo con le classi.
+nomi <- c(log = "logaritmi standardizzati", standard = "valori standardizzati",
+          originali = "valori originali centrati")
+metrics <- metric(
+  "Campioni" = nrow(Z),
+  "Variabili usate" = ncol(Z),
+  "Trasformazione" = nomi[[p$trasformazione]],
+  "Varianza di PC1 [%]" = f(quota[1]),
+  "Varianza di PC1 e PC2 [%]" = f(sum(quota[1:2])),
+  "Componenti per l’80% della varianza" = which(cumsum(quota) >= 80)[1],
+  "Variabile principale di PC1" = principale(1),
+  "Peso della variabile principale di PC1" = f(max(abs(pca$rotation[, 1]))),
+  "Variabile principale di PC2" = principale(2),
+  "Metodo di raggruppamento" = c(kmedie = "k-medie", ward = "legame di Ward")[[p$metodo]],
+  "Numerosità dei gruppi" = paste(as.vector(table(gruppo)), collapse = ", "),
+  "Silhouette media" = f(mean(sil)),
+  "Indice di Rand corretto" = f(ari)
+)
+data <- data.frame(campione = observations$campione, classe = observations$classe, PC1 = round(pca$x[, 1], 3),
+                   PC2 = round(pca$x[, 2], 3), gruppo = gruppo, silhouette = round(sil, 3))
+
+
+
+Per raggiungere l’80% della varianza servono 2 componenti.
+
+
+
+6. Rappresentare componenti, gruppi e profili
+
+Il primo grafico riporta i campioni nel piano delle prime due componenti, con il colore del gruppo e la forma della classe; le frecce indicano il peso di ciascuna variabile, e variabili con frecce parallele sono correlate. Il secondo incrocia classi e gruppi. Il terzo descrive ciascun gruppo con la media standardizzata delle variabili, per leggere che cosa distingue un gruppo dagli altri.
+
+
+
+# Piano delle prime due componenti con le direzioni delle variabili; tabella fra classi e gruppi;
+# profilo dei gruppi come media standardizzata di ciascuna variabile.
+sc <- data.frame(pca$x[, 1:2], gruppo = factor(gruppo), classe = observations$classe)
+lunghezza <- 0.9 * max(abs(pca$x[, 1:2]))
+frecce <- data.frame(var = rownames(pca$rotation), x = lunghezza * pca$rotation[, 1],
+                     y = lunghezza * pca$rotation[, 2])
+# Etichette sfalsate in verticale quando si sovrapporrebbero: la larghezza stimata dipende dal numero
+# di caratteri del nome.
+frecce$lx <- 1.15 * frecce$x
+frecce$ly <- 1.15 * frecce$y
+passo <- 0.08 * diff(range(c(pca$x[, 2], frecce$ly)))
+carattere <- 0.011 * diff(range(c(pca$x[, 1], frecce$lx)))
+for (i in seq_len(nrow(frecce))[-1]) {
+  prima <- seq_len(i - 1)
+  larghe <- abs(frecce$lx[prima] - frecce$lx[i]) <
+    carattere * (nchar(frecce$var[prima]) + nchar(frecce$var[i])) / 2
+  while (any(larghe & abs(frecce$ly[prima] - frecce$ly[i]) < passo)) frecce$ly[i] <- frecce$ly[i] - passo
+}
+g1 <- ggplot(sc, aes(PC1, PC2)) +
+  geom_hline(yintercept = 0, colour = "grey75") + geom_vline(xintercept = 0, colour = "grey75") +
+  geom_point(aes(colour = gruppo, shape = classe), size = 2.6, alpha = 0.85) +
+  geom_segment(data = frecce, aes(x = 0, y = 0, xend = x, yend = y), inherit.aes = FALSE,
+               arrow = arrow(length = unit(0.18, "cm")), colour = "#273E4A") +
+  geom_label(data = frecce, aes(x = lx, y = ly, label = var), inherit.aes = FALSE,
+             size = 4.3, label.size = 0, fill = "#F5F6F3", alpha = 0.8) +
+  scale_colour_manual(values = col_geo) +
+  labs(title = "Sedimenti fluviali nel piano delle componenti",
+       subtitle = sprintf("PC1 %.0f%% e PC2 %.0f%% della varianza · colore: gruppo, forma: classe",
+                          quota[1], quota[2]),
+       x = sprintf("PC1 (%.0f%%)", quota[1]), y = sprintf("PC2 (%.0f%%)", quota[2])) +
+  guides(colour = guide_legend(nrow = 1), shape = guide_legend(nrow = 2))
+ct <- as.data.frame(tab)
+names(ct) <- c("classe", "gruppo", "n")
+g2 <- ggplot(ct, aes(gruppo, classe, fill = n)) + geom_tile(colour = "#F5F6F3", linewidth = 1) +
+  geom_text(aes(label = n), size = 5.5, colour = ifelse(ct$n > max(ct$n) / 2, "white", "#122D3B")) +
+  scale_fill_gradient(low = "#E3ECEA", high = col_geo[1], limits = c(0, max(ct$n)), guide = "none") +
+  labs(title = "Classi di campo e gruppi", subtitle = paste("Indice di Rand corretto", f(ari, 2)),
+       x = "Gruppo", y = NULL)
+prof <- aggregate(as.data.frame(scale(X)), list(gruppo = gruppo), mean)
+prof <- data.frame(gruppo = factor(rep(prof$gruppo, ncol(X))),
+                   variabile = factor(rep(colnames(X), each = nrow(prof)), levels = rev(colnames(X))),
+                   media = unlist(prof[, -1], use.names = FALSE))
+g3 <- ggplot(prof, aes(gruppo, variabile, fill = media)) + geom_tile(colour = "#F5F6F3", linewidth = 1) +
+  geom_text(aes(label = sprintf("%.1f", round(media, 1) + 0)), size = 4.6) +
+  scale_fill_gradient2(low = col_geo[1], mid = "#F5F6F3", high = col_geo[2], midpoint = 0, guide = "none") +
+  labs(title = "Profilo dei gruppi", subtitle = "Media standardizzata di ogni variabile",
+       x = "Gruppo", y = NULL)
+plots <- list(g1, g2, g3)
+
+
+
+Le frecce di cromo, nichel e vanadio puntano in verso opposto a quelle di rubidio e uranio lungo la prima componente; piombo e zinco salgono lungo la seconda, dove pochi campioni si staccano nettamente dagli altri. Il gruppo di quei campioni contiene substrati diversi.
+
+
+
+INTERPRETAZIONE
+
+La prima componente, con il 58,9% della varianza, oppone cromo, nichel e vanadio a rubidio e uranio: è l’asse fra substrato basaltico e granitico. La seconda raccoglie piombo e zinco ed è determinata dai sedimenti a valle delle miniere. Con tre gruppi questi campioni formano un gruppo proprio, che mescola substrati diversi, mentre graniti e arenarie confluiscono in un unico gruppo: l’indice di Rand corretto vale 0,429.
+
+Con quattro gruppi i campioni contaminati occupano il gruppo aggiunto, graniti e arenarie si separano e l’indice sale a 0,881; senza piombo e zinco raggiunge 0,958 con tre gruppi. Le due analisi rispondono a domande distinte: il substrato emerge dagli elementi litologici, la contaminazione dalla seconda componente, e i campioni anomali segnalano un processo da interpretare.
+
+Con i valori originali soltanto centrati la prima componente spiega il 60,4% della varianza ed è dominata da Zn_ppm, la variabile con la varianza numerica maggiore nelle sue unità di misura: in questa preparazione la direzione principale riflette le unità scelte, mentre la struttura dei campioni resta nascosta. L’indice di Rand corretto scende a 0,447.
+
+
+
+L’analisi fattoriale, con factanal, rappresenta le correlazioni con pochi fattori comuni più una varianza specifica di ciascuna variabile; le componenti principali descrivono la varianza totale, errori di misura compresi.
+
+I modelli di miscela gaussiana, per esempio con il pacchetto mclust, stimano forma e numerosità dei gruppi e confrontano numeri di gruppi diversi con il criterio BIC.
+
+Per concentrazioni che sommano a un totale, la trasformazione centrata dei log-rapporti del capitolo M17 rimuove il vincolo della somma prima dell’analisi.
+
+
+
+LIMITI E CONTROLLI
+
+Applicare le componenti principali a variabili nelle unità originali fa dipendere il risultato dalle unità di misura.
+
+Il segno di una componente è arbitrario: hanno significato soltanto i segni relativi dei pesi.
+
+k-medie restituisce sempre il numero di gruppi richiesto, anche in dati privi di gruppi; la silhouette e il confronto con informazioni indipendenti ne verificano la consistenza.
+
+Scegliere il numero di gruppi che massimizza l’accordo con la classificazione nota rende circolare il confronto.

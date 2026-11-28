@@ -1,0 +1,172 @@
+Zirconi ereditati e perdita di piombo in un tufo di Eone f
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Più analisi dello stesso campione raramente coincidono. La soluzione combina le età con la media pesata, verifica con l’MSWD se la dispersione è spiegata dalle incertezze analitiche, esclude facoltativamente le analisi anomale, distingue incertezza interna, esterna e sistematica e rappresenta le età con i grafici usati in geocronologia.
+
+
+
+SUGGERIMENTI
+
+1. Perché un’analisi con incertezza piccola deve pesare più di una con incertezza grande?
+
+2. Che cosa indica un MSWD molto maggiore di 1, e che cosa uno molto minore di 1?
+
+3. Un processo geologico che ringiovanisce soltanto alcuni campioni produce scarti simmetrici attorno alla media?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Controllare le analisi
+
+Il codice verifica colonne, valori mancanti, incertezze positive e un numero minimo di quattro analisi.
+
+
+
+# Età U-Pb di singoli zirconi di un tufo: ogni riga è un'analisi con età ed errore standard analitico (1σ) in Ma.
+d <- observations
+stopifnot(all(c("analisi", "eta", "sigma") %in% names(d)), !anyNA(d$eta), all(d$sigma > 0), nrow(d) >= 4)
+
+
+
+Il file contiene 30 analisi.
+
+
+
+2. Calcolare la media pesata ed escludere gli scarti
+
+pesata calcola media, errore standard interno e MSWD con pesi 1/σ². Con l’esclusione iterativa il codice ricalcola la media, individua l’analisi con lo scarto normalizzato più grande e la esclude se supera la soglia, fermandosi quando tutti gli scarti rientrano o quando restano quattro analisi.
+
+
+
+# Media pesata con pesi 1/σ², errore standard interno e MSWD; esclusione iterativa facoltativa
+# dell'analisi con lo scarto normalizzato più grande finché tutti gli scarti restano sotto la soglia.
+pesata <- function(x, s) {
+  w <- 1 / s^2
+  m <- sum(w * x) / sum(w)
+  list(m = m, se = sqrt(1 / sum(w)), mswd = sum(w * (x - m)^2) / (length(x) - 1))
+}
+usa <- rep(TRUE, nrow(d))
+if (p$esclusione == "iterativa") repeat {
+  r <- pesata(d$eta[usa], d$sigma[usa])
+  z <- abs(d$eta - r$m) / d$sigma
+  z[!usa] <- 0
+  if (max(z) <= p$soglia || sum(usa) <= 4) break
+  usa[which.max(z)] <- FALSE
+}
+r <- pesata(d$eta[usa], d$sigma[usa])
+gl <- sum(usa) - 1
+
+
+
+Con i parametri iniziali la media pesata vale 250,04 Ma con MSWD 5,54.
+
+
+
+3. Valutare incertezze e dispersione
+
+L’incertezza interna usa il quantile della normale; quella esterna moltiplica l’errore per la radice dell’MSWD, quando supera 1, e usa il quantile di Student con n − 1 gradi di libertà. La componente sistematica si somma in quadratura. La dispersione in eccesso è la deviazione standard aggiuntiva che, sommata alle incertezze analitiche, porta l’MSWD a 1, e uniroot la trova numericamente.
+
+
+
+# Incertezza al 95%: interna con il quantile normale, oppure esterna, moltiplicata per la radice dell'MSWD
+# quando supera 1 e con il quantile di Student; la parte sistematica si somma in quadratura.
+esterna <- p$incertezza == "esterna" && r$mswd > 1
+semi_analitica <- if (esterna) qt(0.975, gl) * r$se * sqrt(r$mswd) else qnorm(0.975) * r$se
+semi <- sqrt(semi_analitica^2 + (qnorm(0.975) * p$sistematica / 100 * r$m)^2)
+eccesso <- if (r$mswd <= 1) 0 else uniroot(function(t) pesata(d$eta[usa], sqrt(d$sigma[usa]^2 + t^2))$mswd - 1,
+                                         c(0, 10 * sd(d$eta[usa]) + max(d$sigma)))$root
+metrics <- metric(
+  "Analisi" = nrow(d),
+  "Analisi usate" = sum(usa),
+  "Analisi escluse" = sum(!usa),
+  "Media pesata [Ma]" = f(r$m, 5),
+  "Errore standard interno [Ma]" = f(r$se, 3),
+  "Semiampiezza al 95% [Ma]" = f(semi, 3),
+  "MSWD" = f(r$mswd),
+  "Limite superiore accettabile dell’MSWD" = f(1 + 2 * sqrt(2 / gl)),
+  "p del test chi quadrato" = if (pchisq(r$mswd * gl, gl, lower.tail = FALSE) < 0.001) "< 0.001" else
+    f(pchisq(r$mswd * gl, gl, lower.tail = FALSE), 2),
+  "Dispersione in eccesso [Ma]" = f(eccesso, 3),
+  "Media aritmetica [Ma]" = f(mean(d$eta[usa]), 5),
+  "Mediana [Ma]" = f(median(d$eta[usa]), 5)
+)
+data <- data.frame(d, usata = usa, scarto_normalizzato = round((d$eta - r$m) / d$sigma, 3))
+
+
+
+Con i parametri iniziali la semiampiezza al 95% vale 0,138 Ma.
+
+
+
+4. Rappresentare età e scarti
+
+Il primo grafico ordina le età con barre di due errori standard e mostra la fascia della media pesata. Il secondo somma una curva normale per ogni analisi, con e senza le analisi escluse. Il terzo riporta gli scarti normalizzati in funzione della precisione: le analisi coerenti con la media stanno nella fascia fra −2 e 2.
+
+
+
+# Età ordinate con barre a 2σ e fascia della media; densità come somma di curve normali; grafico radiale
+# semplificato, con lo scarto normalizzato in funzione della precisione 1/σ.
+o <- order(d$eta)
+pt <- data.frame(rango = seq_along(o), eta = d$eta[o], sigma = d$sigma[o],
+                 stato = ifelse(usa[o], "Usata", "Esclusa"))
+g1 <- ggplot(pt, aes(rango, eta, colour = stato)) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = r$m - semi, ymax = r$m + semi, fill = col_geo[1],
+           alpha = 0.15) +
+  geom_hline(yintercept = r$m, colour = col_geo[1]) +
+  geom_errorbar(aes(ymin = eta - 2 * sigma, ymax = eta + 2 * sigma), width = 0) + geom_point(size = 2) +
+  scale_colour_manual(values = c("Usata" = "#122D3B", "Esclusa" = col_geo[2])) +
+  labs(title = "Età ordinate", subtitle = "Barre: ±2σ · fascia: media pesata con semiampiezza al 95%",
+       x = "Rango", y = "Età [Ma]")
+griglia <- seq(min(d$eta - 3 * d$sigma), max(d$eta + 3 * d$sigma), length.out = 400)
+dens <- function(sel) sapply(griglia, function(t) mean(dnorm(t, d$eta[sel], d$sigma[sel])))
+dd <- data.frame(eta = rep(griglia, 2), densita = c(dens(rep(TRUE, nrow(d))), dens(usa)),
+                 insieme = rep(c("Tutte le analisi", "Analisi usate"), each = length(griglia)))
+g2 <- ggplot(dd, aes(eta, densita, colour = insieme)) + geom_line(linewidth = 1) +
+  geom_vline(xintercept = r$m, linetype = "dashed", colour = "grey40") +
+  scale_colour_manual(values = c("Tutte le analisi" = col_geo[2], "Analisi usate" = "#122D3B")) +
+  labs(title = "Densità delle età", subtitle = "Somma di curve normali · tratteggio: media pesata",
+       x = "Età [Ma]", y = "Densità")
+radiale <- data.frame(prec = 1 / d$sigma, z = (d$eta - r$m) / d$sigma, stato = ifelse(usa, "Usata", "Esclusa"))
+g3 <- ggplot(radiale, aes(prec, z, colour = stato)) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = -2, ymax = 2, fill = "grey80", alpha = 0.3) +
+  geom_hline(yintercept = 0, colour = "grey50") + geom_point(size = 2.2) +
+  scale_colour_manual(values = c("Usata" = "#122D3B", "Esclusa" = col_geo[2])) +
+  labs(title = "Scarti normalizzati", subtitle = "Fascia: ±2 · ascissa: precisione dell’analisi",
+       x = "Precisione 1/σ [1/Ma]", y = "(età − media pesata) / σ")
+plots <- list(g1, g2, g3)
+
+
+
+Nel grafico delle età ordinate le età più antiche formano una coda sopra la fascia della media, e la densità di tutte le analisi ha un secondo massimo attorno a 252 Ma; nel grafico degli scarti normalizzati alcuni zirconi superano di molto la fascia fra −2 e 2.
+
+
+
+INTERPRETAZIONE
+
+Con tutti gli zirconi la media pesata vale 250,04 Ma con MSWD 5,54, oltre il limite accettabile di 1,53: la dispersione analitica non spiega quella osservata, e la dispersione in eccesso vale 0,807 Ma. La media sembra corretta perché gli zirconi più antichi e quelli più giovani si compensano in parte.
+
+L’esclusione iterativa elimina 3 zirconi, tutti ereditati, e porta l’MSWD a 1,06, entro il limite di 1,55; la media pesata scende però a 249,76 Ma, e l’intervallo interno di ±0,146 Ma esclude i 250,0 Ma del generatore. Restano infatti nel campione uno zircone ereditato più antico di 1,2 Ma e i due che hanno perso piombo: come osserva Vermeesch, la media pesata può essere fuorviante quando le età vere dei cristalli non coincidono, anche con un MSWD accettabile.
+
+Aggiungendo un’incertezza sistematica dello 0,1% la semiampiezza sale da 0,146 a 0,511 Ma e l’intervallo comprende di nuovo il valore del generatore. Con zirconi così precisi la scelta dei cristalli e la parte sistematica pesano più dell’errore analitico della media, che con trenta analisi diventa molto piccolo.
+
+
+
+Il pacchetto IsoplotR calcola medie pesate con dispersione in eccesso, test di omogeneità e grafici radiali per molti sistemi di datazione.
+
+I modelli a mistura finita separano popolazioni di età diverse, per esempio cristalli ereditati e cristalli dell’evento datato.
+
+Per la luminescenza il modello dell’età centrale stima insieme età e sovradispersione, e il modello dell’età minima isola i granuli meglio sbiancati.
+
+
+
+LIMITI E CONTROLLI
+
+Riportare l’errore standard interno quando l’MSWD supera di molto 1: la dispersione reale è più grande di quella dichiarata.
+
+Escludere analisi finché l’MSWD diventa accettabile senza una ragione geologica: un MSWD accettabile non garantisce un’età accurata.
+
+Confondere la semiampiezza analitica con l’incertezza totale, trascurando la parte sistematica comune a tutte le analisi.
