@@ -26,7 +26,8 @@ test('Worked solutions cover all actual research code and the 11 complete course
     assert.equal(w.GeoSolutions.partialProgram(a, g, g.stages.length - 1), a.code);
     stages += g.stages.length;
   }
-  assert.equal(stages, 43);
+  // 43 tappe delle missioni e dei casi di studio, 299 delle indagini dei 71 mondi.
+  assert.equal(stages, 342);
   assert.equal(Object.keys(course).length, 11);
   for (const [id, g] of Object.entries(course)) {
     const t = w.GeoSolutions.mountCourse(host, id);

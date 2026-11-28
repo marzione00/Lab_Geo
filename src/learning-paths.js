@@ -154,7 +154,11 @@
       project = root.GeoResearch?.forWorld(p.id);
     return {
       track: 'exploration',
-      label: project ? 'Mini-progetto · Dati reali' : 'Esplorazione · ' + e.discipline,
+      label: project
+        ? project.synthetic
+          ? 'Indagine del mondo · ' + s.subject
+          : 'Mini-progetto · Dati reali'
+        : 'Esplorazione · ' + e.discipline,
       ...e,
       ...(f ? { level: root.GeoFamilies.levels[f.level], family: f } : {}),
       ...(project
@@ -166,17 +170,23 @@
             prerequisites: project.prerequisites,
           }
         : {}),
-      relation: project
-        ? 'La missione impiega i metodi dei moduli indicati nei prerequisiti. Da questo sistema puoi riprendere ' +
+      relation: project?.synthetic
+        ? 'L’indagine applica ai dati del mondo i metodi del modulo ospite, ' +
           s.id +
           ' · ' +
           s.subject +
-          '.'
-        : 'Si collega a ' +
-          s.id +
-          ' · ' +
-          s.subject +
-          '. Il confronto dei parametri prepara una lettura critica delle misure e delle ipotesi impiegate nel modulo.',
+          ', con i prerequisiti indicati.'
+        : project
+          ? 'La missione impiega i metodi dei moduli indicati nei prerequisiti. Da questo sistema puoi riprendere ' +
+            s.id +
+            ' · ' +
+            s.subject +
+            '.'
+          : 'Si collega a ' +
+            s.id +
+            ' · ' +
+            s.subject +
+            '. Il confronto dei parametri prepara una lettura critica delle misure e delle ipotesi impiegate nel modulo.',
     };
   }
   const { html } = root.GeoHTML;

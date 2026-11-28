@@ -1,0 +1,92 @@
+{
+  "id": "mondo-M01-e",
+  "worldId": "M01-e",
+  "module": "M01",
+  "synthetic": true,
+  "level": 4,
+  "title": "Taratura di uno spettrometro portatile per il ferro delle rocce di Elio e",
+  "question": "Di quanto sbaglia lo spettrometro portatile sul ferro delle rocce, e quale correzione rende le misure di terreno confrontabili con quelle di laboratorio?",
+  "narrative": [
+    "Gli spettrometri portatili a fluorescenza di raggi X misurano la composizione chimica delle rocce direttamente sull’affioramento. Le calibrazioni di fabbrica e gli effetti di matrice, cioè l’assorbimento o il rinforzo dei raggi X da parte degli altri elementi del campione, producono errori sistematici; per questo i laboratori costruiscono una curva di taratura per ciascun elemento con materiali di riferimento certificati.",
+    "Sulle pareti rocciose di Elio e lo strumento ha letto cinque volte ciascuno nove materiali di riferimento, con contenuto di ossido di ferro Fe₂O₃ fra 9 e 172 g/kg, e 24 campioni di affioramento. Nel generatore la lettura vale 3,5 g/kg più l’86% del valore vero, con una ripetibilità che peggiora al crescere del ferro.",
+    "L’indagine stima la ripetibilità e la retta di taratura, confronta tre modelli di correzione con una convalida che esclude a turno ciascun materiale di riferimento e corregge i campioni di affioramento con la loro incertezza."
+  ],
+  "prerequisites": [
+    "M01",
+    "M07"
+  ],
+  "preparation": "Media e deviazione standard, retta ai minimi quadrati, errore sistematico ed errore casuale di una misura.",
+  "steps": [
+    "Leggi la ripetibilità e la retta di taratura con tre repliche.",
+    "Confronta l’errore di convalida senza correzione, con la sola distorsione media e con la retta.",
+    "Riduci le repliche a una e osserva l’effetto sull’incertezza dei campioni corretti."
+  ],
+  "limitations": [
+    "Dati sintetici: la risposta dello strumento è lineare e uguale per tutte le matrici; nelle rocce reali la correzione dipende anche dalla composizione e dalla superficie del campione.",
+    "La convalida esclude uno standard alla volta: con pochi standard l’errore di convalida è a sua volta incerto.",
+    "L’incertezza dei campioni presuppone che la loro matrice si comporti come quella degli standard."
+  ],
+  "sources": [
+    {
+      "label": "Montana State University ICAL · Analisi pXRF con standard di riferimento",
+      "url": "https://physics.montana.edu/ical/tutorials-technical-reports/pXRF%20Standards-Based%20Analysis.pdf"
+    },
+    {
+      "label": "CAMIRO 2013 · Controllo di qualità degli analizzatori XRF portatili",
+      "url": "https://www.appliedgeochemists.org/sites/default/files/images/images-old/stories/XRF/pXRF%20Report%20Phase%20I%20Report%20rev%20Oct%202013.pdf"
+    },
+    {
+      "label": "BIPM · JCGM, guida all’espressione dell’incertezza di misura",
+      "url": "https://www.bipm.org/en/committees/jc/jcgm/publications"
+    },
+    {
+      "label": "R · documentazione di lm",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Correzione delle letture",
+      "value": "lineare",
+      "options": [
+        {
+          "value": "lineare",
+          "label": "Retta di taratura"
+        },
+        {
+          "value": "offset",
+          "label": "Sola distorsione media"
+        },
+        {
+          "value": "nessuna",
+          "label": "Nessuna correzione"
+        }
+      ]
+    },
+    {
+      "key": "repliche",
+      "type": "number",
+      "label": "Repliche per misura",
+      "value": 3,
+      "min": 1,
+      "max": 5,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Standard con valore di riferimento e campioni incogniti; si conservano le prime repliche scelte.\nd <- observations[observations$replica <= p$repliche, ]\nstd <- d[d$tipo == \"standard\", ]\ncmp <- d[d$tipo == \"campione\", ]\nstopifnot(nrow(std) > 0, nrow(cmp) > 0, length(unique(std$codice)) >= 5)\n\n# Ripetibilità: deviazione standard delle repliche di ogni standard, combinata su tutti gli standard.\n# Taratura: retta delle letture contro i valori di riferimento; distorsione: lettura media meno riferimento.\nmedia_std <- aggregate(cbind(lettura, riferimento) ~ codice, data = std, FUN = mean)\nripetibilita <- if (p$repliche > 1) sqrt(mean(tapply(std$lettura, std$codice, var))) else NA_real_\ntaratura <- lm(lettura ~ riferimento, data = std)\na <- unname(coef(taratura)[1]); b <- unname(coef(taratura)[2])\ndistorsione <- media_std$lettura - media_std$riferimento\n\n# Correzione secondo il modello scelto e convalida: ogni standard è escluso a turno, il modello è\n# stimato sugli altri e la sua lettura media è corretta e confrontata con il riferimento.\ncorreggi <- function(y, dati) {\n  m <- aggregate(cbind(lettura, riferimento) ~ codice, data = dati, FUN = mean)\n  switch(p$modello,\n    nessuna = y,\n    offset = y - mean(m$lettura - m$riferimento),\n    lineare = { cf <- coef(lm(lettura ~ riferimento, data = dati)); (y - cf[1]) / cf[2] })\n}\nconvalida <- sapply(media_std$codice, function(k)\n  correggi(media_std$lettura[media_std$codice == k], std[std$codice != k, ]) - media_std$riferimento[media_std$codice == k])\nmedia_cmp <- aggregate(lettura ~ codice, data = cmp, FUN = mean)\nmedia_cmp$corretto <- correggi(media_cmp$lettura, std)\ns_res <- summary(taratura)$sigma\nn_tar <- nrow(std)\nsxx <- sum((std$riferimento - mean(std$riferimento))^2)\nmedia_cmp$incertezza <- if (p$modello == \"lineare\")\n  s_res / b * sqrt(1 / p$repliche + 1 / n_tar + (media_cmp$lettura - mean(std$lettura))^2 / (b^2 * sxx)) else\n  s_res / sqrt(p$repliche)\nmetrics <- metric(\n  \"Standard usati\" = nrow(media_std),\n  \"Repliche per misura\" = p$repliche,\n  \"Ripetibilità [g/kg]\" = f(ripetibilita),\n  \"Pendenza della taratura\" = f(b, 5),\n  \"Intercetta della taratura [g/kg]\" = f(a),\n  \"Distorsione media senza correzione [g/kg]\" = f(mean(distorsione)),\n  \"Errore di convalida (RMSE) [g/kg]\" = f(sqrt(mean(convalida^2))),\n  \"Media dei campioni corretti [g/kg]\" = f(mean(media_cmp$corretto), 5)\n)\ndata <- data.frame(codice = media_cmp$codice, lettura_media = round(media_cmp$lettura, 4),\n                   corretto = round(media_cmp$corretto, 4), incertezza = round(media_cmp$incertezza, 4))\n\n# Scarti fra lettura e riferimento degli standard, con lo zero dello strumento perfetto e la retta di\n# taratura espressa come scarto; valori corretti dei campioni con barre di due incertezze tipo.\ng1 <- ggplot(std, aes(x = riferimento, y = lettura - riferimento)) +\n  geom_hline(yintercept = 0, linetype = 2, colour = \"grey45\") +\n  geom_abline(slope = b - 1, intercept = a, colour = col_geo[2], linewidth = 1) +\n  geom_point(colour = col_geo[1], size = 2.4, alpha = 0.75) +\n  labs(title = \"Taratura dello spettrometro per Fe₂O₃\", subtitle = \"Tratteggio: strumento senza errori; linea: taratura stimata\",\n       x = \"Valore di riferimento [g/kg]\", y = \"Lettura meno riferimento [g/kg]\")\nmedia_cmp$codice <- factor(media_cmp$codice, levels = media_cmp$codice[order(media_cmp$corretto)])\ng2 <- ggplot(media_cmp, aes(x = codice, y = corretto)) +\n  geom_errorbar(aes(ymin = corretto - 2 * incertezza, ymax = corretto + 2 * incertezza), width = 0, colour = col_geo[1]) +\n  geom_point(colour = col_geo[2], size = 2.2) +\n  coord_flip() + theme(axis.text.y = element_text(size = 10)) +\n  labs(title = \"Fe₂O₃ corretto nei campioni di affioramento\", subtitle = paste(\"Correzione:\", p$modello, \"· barre: due incertezze tipo\"),\n       x = NULL, y = \"Fe₂O₃ corretto [g/kg]\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}y_{ij}=a+b\\,x_i+\\varepsilon_{ij},\\qquad \\hat x_0=\\frac{\\bar y_0-a}{b}\\\\ s_{\\hat x_0}=\\frac{s}{b}\\sqrt{\\frac1m+\\frac1n+\\frac{(\\bar y_0-\\bar y)^2}{b^2 S_{xx}}}\\end{gathered}",
+  "formulaExplanation": "y_ij è la j-esima lettura dello standard i, con valore di riferimento x_i. La retta di taratura stima a e b; un campione letto m volte con media ȳ₀ si converte nel valore x̂₀. La sua incertezza tipo dipende dalla dispersione s dei residui, dal numero n delle letture di taratura e dalla distanza di ȳ₀ dal centro della taratura; S_xx è la somma dei quadrati degli scarti dei riferimenti dalla loro media.",
+  "reading": "Con la correzione [[p.modello]] e [[p.repliche]] repliche per misura, la ripetibilità vale [[Ripetibilità [g/kg]]] g/kg e la retta di taratura ha pendenza [[Pendenza della taratura]] e intercetta [[Intercetta della taratura [g/kg]]] g/kg. La convalida con esclusione a turno degli standard dà un errore quadratico medio di [[Errore di convalida (RMSE) [g/kg]]] g/kg; senza correzione la distorsione media vale [[Distorsione media senza correzione [g/kg]]] g/kg. La media dei campioni corretti è [[Media dei campioni corretti [g/kg]]] g/kg."
+}

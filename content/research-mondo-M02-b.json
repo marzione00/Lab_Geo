@@ -1,0 +1,114 @@
+{
+  "id": "mondo-M02-b",
+  "worldId": "M02-b",
+  "module": "M02",
+  "synthetic": true,
+  "level": 4,
+  "title": "Il registro delle temperature delle fumarole di Keplero b",
+  "question": "Quale fumarola di Keplero b è la più calda, e quanto cambia la risposta se il registro non viene ripulito?",
+  "narrative": [
+    "Le fumarole emettono gas e vapore ad alta temperatura dai condotti di un vulcano. Le reti di sorveglianza ne registrano la temperatura in continuo con termocoppie infisse nei condotti, perché una variazione del regime termico può accompagnare un cambiamento del sistema idrotermale; sull’isola di Vulcano una rete di quattro fumarole del cono della Fossa registra temperature orarie da oltre trent’anni.",
+    "Il registro di Keplero b riporta le medie giornaliere di quattro fumarole, da F1 a F4, per 150 giorni. Il datalogger di F3, sostituito al quarantesimo giorno, ha registrato in kelvin fino al novantacinquesimo; i guasti dei sensori sono codificati con −999 e la trasmissione ha duplicato alcune righe.",
+    "L’indagine misura l’effetto di ciascun errore del registro sulle temperature medie e sulla graduatoria delle fumarole."
+  ],
+  "prerequisites": [
+    "M01",
+    "M02"
+  ],
+  "preparation": "Data frame, funzioni con argomenti, liste, split e applicazione di una funzione a più gruppi.",
+  "steps": [
+    "Leggi il numero di righe ripetute, di codici mancanti e di registrazioni in kelvin.",
+    "Disattiva la conversione delle unità e osserva come cambia la fumarola con la media più alta.",
+    "Includi il codice −999 nel calcolo e misura lo spostamento delle medie."
+  ],
+  "limitations": [
+    "Registro sintetico con stagionalità e rumore autocorrelato; nelle fumarole reali la temperatura risponde anche alla pressione atmosferica.",
+    "Le medie di stazione presuppongono misure confrontabili nel tempo: un cambio di strumento richiede anche un controllo della sua taratura."
+  ],
+  "sources": [
+    {
+      "label": "GeoNet · Temperatura delle fumarole come serie temporale",
+      "url": "https://www.geonet.org.nz/news/1j5uTeqdy3hCi69QnUh0su"
+    },
+    {
+      "label": "EarthChem · Temperature delle fumarole del cono della Fossa, Vulcano",
+      "url": "https://ecl.earthchem.org/view.php?id=3652"
+    },
+    {
+      "label": "Connor e colleghi · Fumarole del Volcán de Colima e pressione atmosferica",
+      "url": "https://pure.lib.usf.edu/en/publications/continuous-monitoring-of-hightemperature-fumaroles-on-an-active-l-2/"
+    },
+    {
+      "label": "Wickham 2014 · Tidy data, Journal of Statistical Software 59",
+      "url": "https://doi.org/10.18637/jss.v059.i10"
+    },
+    {
+      "label": "R · documentazione di duplicated",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/base/html/duplicated.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "sentinella",
+      "type": "select",
+      "label": "Codice -999 di dato mancante",
+      "value": "escluso",
+      "options": [
+        {
+          "value": "escluso",
+          "label": "Trattato come dato mancante"
+        },
+        {
+          "value": "incluso",
+          "label": "Lasciato come valore numerico"
+        }
+      ]
+    },
+    {
+      "key": "unita",
+      "type": "select",
+      "label": "Unità di misura",
+      "value": "convertite",
+      "options": [
+        {
+          "value": "convertite",
+          "label": "Convertite in °C"
+        },
+        {
+          "value": "ignorate",
+          "label": "Lasciate come registrate"
+        }
+      ]
+    },
+    {
+      "key": "duplicate",
+      "type": "select",
+      "label": "Righe trasmesse due volte",
+      "value": "rimosse",
+      "options": [
+        {
+          "value": "rimosse",
+          "label": "Rimosse"
+        },
+        {
+          "value": "conservate",
+          "label": "Conservate"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Registro grezzo: una riga per stazione e data, con l'unità dichiarata da ciascuna registrazione.\ngrezzo <- observations\ngrezzo$data <- as.Date(grezzo$data)\ncodice_mancante <- -999\nstopifnot(all(c(\"stazione\", \"data\", \"valore\", \"unita\") %in% names(grezzo)))\nripetute <- sum(duplicated(grezzo[, c(\"stazione\", \"data\")]))\nmancanti <- sum(grezzo$valore == codice_mancante)\naltre_unita <- sum(grezzo$unita != \"°C\")\n\n# Funzioni di pulizia e di sintesi: ciascuna scelta del controllo attiva o disattiva un passaggio.\nconversioni <- list(\"°C\" = function(v) v, \"K\" = function(v) v - 273.15)\npulisci <- function(d, sentinella, unita, duplicati) {\n  if (sentinella == \"escluso\") d$valore[d$valore == codice_mancante] <- NA\n  if (unita == \"convertite\") d$valore <- mapply(function(v, u) conversioni[[u]](v), d$valore, d$unita)\n  if (duplicati == \"rimosse\") d <- d[!duplicated(d[, c(\"stazione\", \"data\")]), ]\n  d\n}\nriassumi <- function(d) {\n  s <- split(d$valore, d$stazione)\n  data.frame(stazione = names(s), misure = sapply(s, function(v) sum(!is.na(v))),\n             media = sapply(s, mean, na.rm = TRUE), mediana = sapply(s, median, na.rm = TRUE),\n             massimo = sapply(s, max, na.rm = TRUE), row.names = NULL)\n}\n\n# Registro con le scelte correnti e registro con tutti i passaggi di pulizia, per confrontare le medie.\npulito <- pulisci(grezzo, p$sentinella, p$unita, p$duplicate)\nsintesi <- riassumi(pulito)\ncompleto <- riassumi(pulisci(grezzo, \"escluso\", \"convertite\", \"rimosse\"))\nscarto <- max(abs(sintesi$media - completo$media))\nalta <- which.max(sintesi$media)\nmetrics <- metric(\n  \"Righe nel registro\" = nrow(grezzo),\n  \"Righe ripetute\" = ripetute,\n  \"Codici di dato mancante\" = mancanti,\n  \"Registrazioni in altre unità\" = altre_unita,\n  \"Righe analizzate\" = nrow(pulito),\n  \"Media complessiva [°C]\" = f(mean(pulito$valore, na.rm = TRUE), 4),\n  \"Stazione con la media più alta\" = sintesi$stazione[alta],\n  \"Media più alta [°C]\" = f(sintesi$media[alta], 4),\n  \"Scarto massimo dalle medie con pulizia completa [°C]\" = f(scarto, 3)\n)\ndata <- sintesi\ndata[, 3:5] <- round(data[, 3:5], 3)\n\n# Serie delle stazioni dopo le scelte correnti e confronto delle medie con la pulizia completa.\ng1 <- ggplot(pulito[!is.na(pulito$valore), ], aes(x = data, y = valore)) +\n  geom_line(colour = col_geo[1], linewidth = 0.5) + facet_wrap(~stazione, scales = \"free_y\") +\n  scale_x_date(breaks = scales::breaks_pretty(3), labels = scales::label_date_short()) +\n  theme(axis.text = element_text(size = 10)) +\n  labs(title = \"Temperature giornaliere delle fumarole\", subtitle = paste(\"Codice mancante:\", p$sentinella, \"· unità:\", p$unita, \"· righe ripetute:\", p$duplicate),\n       x = NULL, y = \"Temperatura [°C]\")\nconfronto <- rbind(data.frame(stazione = sintesi$stazione, media = sintesi$media, versione = \"Scelte correnti\"),\n                   data.frame(stazione = completo$stazione, media = completo$media, versione = \"Pulizia completa\"))\ng2 <- ggplot(confronto, aes(x = stazione, y = media, fill = versione)) +\n  geom_col(position = position_dodge(width = 0.75), width = 0.7) +\n  scale_fill_manual(values = c(\"Scelte correnti\" = col_geo[2], \"Pulizia completa\" = col_geo[1])) +\n  labs(title = \"Media per stazione\", subtitle = \"Scelte correnti e registro con tutti i passaggi di pulizia\",\n       x = NULL, y = \"Media [°C]\")\nplots <- list(g1, g2)\n",
+  "formula": "\\bar x_s=\\frac{1}{n_s}\\sum_{i\\in s,\\ x_i\\ \\mathrm{valido}} c_{u_i}(x_i)",
+  "formulaExplanation": "La media della stazione s usa le sole misure valide, ciascuna riportata nell’unità comune dalla funzione c associata all’unità dichiarata u_i; n_s conta le misure valide dopo la rimozione delle righe ripetute.",
+  "reading": "Con il codice di dato mancante [[p.sentinella]], le unità [[p.unita]] e le righe ripetute [[p.duplicate]], l’analisi usa [[Righe analizzate]] delle [[Righe nel registro]] righe del registro. La media complessiva vale [[Media complessiva [°C]]] °C e la media più alta, [[Media più alta [°C]]] °C, appartiene a [[Stazione con la media più alta]]. Rispetto alla pulizia completa le medie di stazione si spostano al massimo di [[Scarto massimo dalle medie con pulizia completa [°C]]] °C."
+}

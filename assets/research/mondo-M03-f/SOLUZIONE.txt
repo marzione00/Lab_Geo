@@ -1,0 +1,131 @@
+La granulometria delle dune lineari di Lyra f
+
+GeoStat Lab · Marzio De Corato
+
+
+
+La scelta della scala e della rappresentazione decide che cosa un grafico rende visibile. La soluzione riassume ogni gruppo con mediana, quartili e asimmetria, confronta i gruppi con un test sui ranghi e costruisce la rappresentazione scelta insieme alla funzione di ripartizione empirica, che mostra tutte le misure senza raggrupparle in classi.
+
+
+
+SUGGERIMENTI
+
+1. Se i valori di un gruppo vanno da 1 a 300, quale parte del diagramma a scatola occupano i valori bassi nella scala lineare?
+
+2. Che cosa misura l’asimmetria, e perché il logaritmo la riduce quando i valori seguono una distribuzione lognormale?
+
+3. Il logaritmo cambia l’ordine delle misure? Che cosa implica per un test basato sui ranghi?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Riassumere i gruppi
+
+Il codice ordina i gruppi come nella realtà fisica, verifica che i valori siano positivi e, per ciascun gruppo, calcola numero di misure, mediana, primo e terzo quartile e asimmetria, sia dei valori sia dei loro logaritmi. L’asimmetria è il terzo momento centrato diviso per il cubo della deviazione standard: vale zero per una distribuzione simmetrica.
+
+
+
+# Misure di diametro mediano dei granuli per posizione sulla duna: valori positivi distribuiti su più ordini di grandezza.
+d <- data.frame(gruppo = factor(observations$posizione, levels = c("interduna", "sopravento", "cresta", "sottovento")), valore = observations$diametro_mm)
+stopifnot(all(d$valore > 0), !anyNA(d$gruppo), nlevels(d$gruppo) >= 2)
+asimmetria <- function(x) mean((x - mean(x))^3) / sd(x)^3
+sintesi <- do.call(rbind, lapply(split(d, d$gruppo), function(s) data.frame(
+  gruppo = as.character(s$gruppo[1]), misure = nrow(s), mediana = median(s$valore),
+  q1 = unname(quantile(s$valore, 0.25)), q3 = unname(quantile(s$valore, 0.75)),
+  asimmetria_lineare = asimmetria(s$valore), asimmetria_log = asimmetria(log10(s$valore)))))
+
+
+
+Le misure sono 120, distribuite in 4 gruppi.
+
+
+
+2. Confrontare i gruppi
+
+kruskal.test confronta i ranghi delle misure fra i gruppi. Il codice individua i gruppi con la mediana più alta e più bassa, ne calcola il rapporto e cerca il gruppo con la dispersione relativa più bassa, misurata dallo scarto interquartile diviso per la mediana.
+
+
+
+# Test di Kruskal-Wallis sui ranghi: il risultato non dipende dalla scala scelta per il grafico.
+kw <- kruskal.test(valore ~ gruppo, data = d)
+alta <- which.max(sintesi$mediana)
+bassa <- which.min(sintesi$mediana)
+relativa <- (sintesi$q3 - sintesi$q1) / sintesi$mediana
+omogeneo <- which.min(relativa)
+metrics <- metric(
+  "Misure" = nrow(d),
+  "Gruppi" = nrow(sintesi),
+  "Gruppo con la mediana più alta" = sintesi$gruppo[alta],
+  "Mediana più alta [mm]" = f(sintesi$mediana[alta]),
+  "Gruppo con la mediana più bassa" = sintesi$gruppo[bassa],
+  "Mediana più bassa [mm]" = f(sintesi$mediana[bassa]),
+  "Rapporto fra le mediane estreme" = f(sintesi$mediana[alta] / sintesi$mediana[bassa]),
+  "Gruppo con la dispersione relativa più bassa" = sintesi$gruppo[omogeneo],
+  "Scarto interquartile su mediana più basso" = f(relativa[omogeneo], 2),
+  "Asimmetria media nella scala lineare" = f(mean(sintesi$asimmetria_lineare), 2),
+  "Asimmetria media nella scala logaritmica" = f(mean(sintesi$asimmetria_log), 2),
+  "Statistica di Kruskal-Wallis" = f(unname(kw$statistic)),
+  "Valore p di Kruskal-Wallis" = format(kw$p.value, digits = 3)
+)
+data <- sintesi
+data[, 3:7] <- round(data[, 3:7], 3)
+
+
+
+La mediana più alta appartiene a cresta, 0,288 mm, la più bassa a sopravento, 0,179 mm. Il test dà H = 17,6 e p = 0,000542.
+
+
+
+3. Rappresentare le distribuzioni
+
+switch costruisce la rappresentazione scelta: diagrammi a scatola, punti sparsi, istogrammi per gruppo o densità sovrapposte. Nella scala logaritmica l’asse dei valori usa scale_y_log10 oppure scale_x_log10, a seconda dell’orientamento. stat_ecdf disegna per ogni gruppo la funzione di ripartizione empirica.
+
+
+
+# Rappresentazione scelta, nella scala scelta, e funzione di ripartizione empirica di ogni gruppo.
+logscala <- p$scala == "logaritmica"
+colori <- setNames(rep(col_geo, length.out = nlevels(d$gruppo)), levels(d$gruppo))
+g1 <- switch(p$geometria,
+  scatole = ggplot(d, aes(x = gruppo, y = valore)) + geom_boxplot(fill = col_geo[1], alpha = 0.35, outlier.colour = col_geo[2]),
+  punti = ggplot(d, aes(x = gruppo, y = valore)) + geom_jitter(width = 0.18, height = 0, colour = col_geo[1], alpha = 0.6, size = 1.8),
+  istogrammi = ggplot(d, aes(x = valore)) + geom_histogram(bins = 25, fill = col_geo[1], colour = NA) + facet_wrap(~gruppo, ncol = 1),
+  densita = ggplot(d, aes(x = valore, colour = gruppo)) + geom_density(linewidth = 1) + scale_colour_manual(values = colori))
+verticale <- p$geometria %in% c("scatole", "punti")
+if (logscala) g1 <- g1 + (if (verticale) scale_y_log10() else scale_x_log10())
+g1 <- g1 + labs(title = "Diametro mediano dei granuli per posizione", subtitle = paste("Rappresentazione:", p$geometria, "· scala", p$scala),
+                x = if (verticale) NULL else "Diametro mediano [mm]", y = if (verticale) "Diametro mediano [mm]" else "Frequenza")
+g2 <- ggplot(d, aes(x = valore, colour = gruppo)) + stat_ecdf(linewidth = 1) +
+  scale_colour_manual(values = colori) +
+  labs(title = "Funzione di ripartizione empirica", subtitle = "Quota delle misure minori o uguali a ciascun valore",
+       x = "Diametro mediano [mm]", y = "Quota cumulata")
+if (logscala) g2 <- g2 + scale_x_log10()
+plots <- list(g1, g2)
+
+
+
+I diametri vanno da 0,06 a 0,86 mm. La scala logaritmica, equivalente alla scala φ, distende soprattutto l’interduna, che contiene sia i granuli più fini sia i più grossolani; nella funzione di ripartizione la curva della cresta è la più ripida, segno di una classazione migliore.
+
+
+
+INTERPRETAZIONE
+
+La cresta ha la mediana più alta, 0,288 mm, e lo scarto interquartile relativo più basso, 0,14: la sabbia di cresta è la più grossolana e la meglio classata, come sulle dune lineari del Kalahari. Su altre dune, come i barcani e le dune longitudinali del Namib, la mediana diminuisce verso la cresta: la relazione dipende dal tipo di duna.
+
+L’asimmetria media passa da 1 nei valori originali a 0,18 nei logaritmi, mentre statistica e valore p del test restano identici nelle due scale, perché il logaritmo conserva l’ordine delle misure.
+
+
+
+Un diagramma a violino combina il diagramma a scatola con la densità; con pochi dati per gruppo i punti sparsi restano la rappresentazione più trasparente.
+
+Per confrontare i gruppi a due a due si usa il test di Wilcoxon con la correzione di Holm per i confronti multipli.
+
+
+
+LIMITI E CONTROLLI
+
+Nella scala lineare un diagramma a scatola di valori lognormali schiaccia i gruppi bassi contro lo zero e mostra come anomale molte misure regolari della coda destra.
+
+La densità stimata dipende dalla larghezza della finestra di lisciamento e può suggerire valori negativi per grandezze positive quando la scala è lineare.
+
+Un valore p molto piccolo indica che le differenze fra i gruppi difficilmente nascono dal caso; la loro entità si legge nelle mediane e nei quartili.

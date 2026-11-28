@@ -1,0 +1,188 @@
+L’orientazione dei clasti nel till di Zefiro d
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un angolo misurato dal nord ricomincia dopo 360°: 359° e 1° sono direzioni vicine, e la loro media aritmetica, 180°, indica la direzione opposta. La soluzione tratta ogni misura come un vettore unitario, ne calcola la direzione media e la concentrazione, verifica l’ipotesi di uniformità, confronta due gruppi con il bootstrap e distingue le direzioni dagli assi.
+
+
+
+SUGGERIMENTI
+
+1. Qual è la media aritmetica di 350° e 10°, e quale direzione rappresenta?
+
+2. Due misure a 10° e a 190° descrivono la stessa struttura se si tratta di un asse senza verso?
+
+3. Quanto vale la lunghezza media del risultante se metà delle misure punta verso est e metà verso ovest?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Ruotare e selezionare le misure
+
+Il codice verifica colonne e gruppi, fissa k = 2 per i dati assiali, applica la rotazione con il resto della divisione per 360° o per 180°, e seleziona il campione analizzato.
+
+
+
+# Orientazioni degli assi maggiori dei clasti: azimut in gradi da nord in senso orario, assi senza verso registrati fra 0 e 180. Il controllo della declinazione ruota
+# tutte le misure; quello del trattamento sceglie fra direzioni e assi, con gli angoli raddoppiati.
+d <- observations
+stopifnot(all(c("gruppo", "azimut") %in% names(d)), all(d$azimut >= 0 & d$azimut < 360),
+          all(d$gruppo %in% c("drumlin", "piana")))
+k <- if (p$trattamento == "assiale") 2 else 1
+giro <- 360 / k
+a <- (d$azimut + p$declinazione) %% giro
+sel <- switch(p$campione, tutti = rep(TRUE, nrow(d)), g1 = d$gruppo == "drumlin", g2 = d$gruppo == "piana")
+x <- a[sel]
+
+
+
+Con i parametri iniziali il campione contiene 100 misure.
+
+
+
+2. Calcolare le statistiche circolari
+
+media_c somma seni e coseni degli angoli moltiplicati per k e usa atan2 per ottenere la direzione del vettore medio; erre ne calcola la lunghezza; scarto riporta una differenza fra angoli nell’intervallo centrato sullo zero. kappa approssima la concentrazione di von Mises a partire dalla lunghezza media del risultante, e il valore p del test di Rayleigh usa un’approssimazione classica.
+
+
+
+# Statistiche circolari sugli angoli moltiplicati per k: direzione media, lunghezza media del risultante,
+# deviazione standard circolare, concentrazione di von Mises e test di Rayleigh; media aritmetica a confronto.
+rad <- pi / 180
+media_c <- function(v) (atan2(mean(sin(k * v * rad)), mean(cos(k * v * rad))) / rad / k) %% giro
+erre <- function(v) sqrt(mean(sin(k * v * rad))^2 + mean(cos(k * v * rad))^2)
+scarto <- function(v, m) (v - m + giro / 2) %% giro - giro / 2
+kappa <- function(r) {
+  if (r < 0.53) return(2 * r + r^3 + 5 * r^5 / 6)
+  if (r < 0.85) return(-0.4 + 1.39 * r + 0.43 / (1 - r))
+  1 / (r^3 - 4 * r^2 + 3 * r)
+}
+n <- length(x)
+m <- media_c(x)
+R <- erre(x)
+p_rayleigh <- min(1, exp(sqrt(1 + 4 * n + 4 * (n^2 - (n * R)^2)) - (1 + 2 * n)))
+ang <- function(v) f(round(v, 1) %% giro, 4)
+
+
+
+La direzione media circolare vale 55,5° e la media aritmetica degli angoli 59,5°.
+
+
+
+3. Bootstrap della direzione media e dei gruppi
+
+Il bootstrap ricampiona le misure con reinserimento e calcola gli scarti angolari delle direzioni medie da quella osservata, così che i quantili restino validi anche a cavallo del nord. Per la differenza fra i gruppi le due serie di misure vengono ricampionate separatamente.
+
+
+
+# Intervallo bootstrap della direzione media e differenza fra le direzioni medie dei due gruppi, con 1000
+# ricampionamenti; gli scarti sono riportati nell'intervallo da −giro/2 a giro/2 prima dei quantili.
+B <- 1000
+boot <- replicate(B, scarto(media_c(sample(x, n, TRUE)), m))
+x1 <- a[d$gruppo == "drumlin"]
+x2 <- a[d$gruppo == "piana"]
+diff12 <- scarto(media_c(x2), media_c(x1))
+boot12 <- replicate(B, scarto(media_c(sample(x2, length(x2), TRUE)), media_c(sample(x1, length(x1), TRUE))))
+ci <- quantile(boot, c(0.025, 0.975), names = FALSE)
+ci12 <- quantile(scarto(boot12, diff12), c(0.025, 0.975), names = FALSE) + diff12
+metrics <- metric(
+  "Misure" = n,
+  "Direzione media circolare [°]" = ang(m),
+  "Media aritmetica degli angoli [°]" = ang(mean(x)),
+  "Lunghezza media del risultante" = f(R, 2),
+  "Deviazione standard circolare [°]" = f(round(sqrt(-2 * log(R)) / rad / k, 1), 4),
+  "Concentrazione di von Mises" = f(kappa(R), 2),
+  "p del test di Rayleigh" = if (p_rayleigh < 0.001) "< 0.001" else f(p_rayleigh, 2),
+  "Limite inferiore al 95% [°]" = ang(m + ci[1]),
+  "Limite superiore al 95% [°]" = ang(m + ci[2]),
+  "Direzione media di drumlin [°]" = ang(media_c(x1)),
+  "Direzione media di piana [°]" = ang(media_c(x2)),
+  "Differenza piana meno drumlin [°]" = f(round(diff12, 1), 4),
+  "Limite inferiore della differenza [°]" = f(round(ci12[1], 1), 4),
+  "Limite superiore della differenza [°]" = f(round(ci12[2], 1), 4)
+)
+data <- data.frame(misura = d$misura, gruppo = d$gruppo, azimut = d$azimut, azimut_ruotato = a,
+                   selezionato = sel)
+
+
+
+La differenza fra le direzioni medie dei gruppi vale 43,8°.
+
+
+
+4. Rappresentare direzioni e medie
+
+Il diagramma a rosa conta le misure in settori di 10°; per i dati assiali ogni misura compare due volte, a θ e a θ + 180°. Il secondo grafico mostra le misure dei due gruppi su due cerchi con i loro vettori medi. Il terzo applica rotazioni da −180° a 180° e riporta le due medie al riferimento iniziale: la media circolare resta costante, quella aritmetica dipende dalla posizione dello zero.
+
+
+
+# Diagramma a rosa con direzione circolare e media aritmetica; direzioni dei due gruppi con i vettori medi;
+# medie circolare e aritmetica di misure ruotate, riportate al riferimento iniziale.
+rosa <- data.frame(ang = if (k == 2) c(x, x + 180) else x)
+g1 <- ggplot(rosa, aes(ang)) +
+  geom_histogram(breaks = seq(0, 360, 10), fill = col_geo[1], colour = "#F5F6F3", boundary = 0) +
+  annotate("segment", x = c(m, m + 180)[seq_len(k)], xend = c(m, m + 180)[seq_len(k)], y = 0,
+           yend = R * max(table(cut(rosa$ang, seq(0, 360, 10)))), colour = "#122D3B", linewidth = 1.4) +
+  geom_vline(xintercept = mean(x), linetype = "dashed", colour = col_geo[2]) +
+  coord_polar(start = 0) + scale_x_continuous(limits = c(0, 360), breaks = seq(0, 315, 45)) +
+  labs(title = "Diagramma a rosa",
+       subtitle = "Linea scura: direzione media circolare · tratteggio: media aritmetica", x = NULL, y = NULL)
+pt <- data.frame(ang = a, r = ifelse(d$gruppo == "drumlin", 1, 1.15), gruppo = d$gruppo)
+vm <- data.frame(ang = c(media_c(x1), media_c(x2)), r = c(erre(x1), erre(x2)), gruppo = c("drumlin", "piana"))
+if (k == 2) {
+  pt <- rbind(pt, transform(pt, ang = ang + 180))
+  vm <- rbind(vm, transform(vm, ang = ang + 180))
+}
+g2 <- ggplot(pt, aes(ang, r, colour = gruppo)) + geom_point(alpha = 0.6, size = 1.8) +
+  geom_segment(data = vm, aes(x = ang, xend = ang, y = 0, yend = r), linewidth = 1.4) +
+  scale_colour_manual(values = col_geo[1:2]) + coord_polar(start = 0) +
+  scale_x_continuous(limits = c(0, 360), breaks = seq(0, 315, 45)) + scale_y_continuous(limits = c(0, 1.2)) +
+  labs(title = "Direzioni dei gruppi", subtitle = "Segmenti: direzione media e lunghezza media del risultante",
+       x = NULL, y = NULL)
+rot <- seq(-180, 180, 5)
+med <- t(sapply(rot, function(r) {
+  v <- (x + r) %% giro
+  m + scarto(c(media_c(v), mean(v)) - r, m)
+}))
+rot_d <- data.frame(rotazione = rep(rot, 2), media = c(med[, 1], med[, 2]),
+                    tipo = rep(c("Circolare", "Aritmetica"), each = length(rot)))
+g3 <- ggplot(rot_d, aes(rotazione, media, colour = tipo)) + geom_line(linewidth = 1) +
+  scale_colour_manual(values = c("Circolare" = "#122D3B", "Aritmetica" = col_geo[2])) +
+  labs(title = "Medie dopo una rotazione", subtitle = "Misure ruotate, medie riportate al riferimento iniziale",
+       x = "Rotazione applicata [°]", y = "Media [°]")
+plots <- list(g1, g2, g3)
+
+
+
+Trattate come direzioni, tutte le misure occupano la metà orientale del diagramma a rosa e la direzione media punta a nord-est; nel grafico dei gruppi le misure dei due affioramenti si sovrappongono fra 0° e 180°.
+
+
+
+INTERPRETAZIONE
+
+Trattate come direzioni, le orientazioni hanno direzione media 55,5° e lunghezza del risultante 0,75; trattate come assi, 42,2° e 0,4. La concentrazione apparente delle direzioni nasce dal registro fra 0° e 180°: tutti gli angoli stanno nella metà orientale del cerchio, e misure vicine a 0° e a 180°, che descrivono assi quasi paralleli, appaiono opposte.
+
+Sul drumlin l’asse medio vale 23,6°, vicino ai 25° del generatore, mentre il trattamento direzionale lo sposta a 32,7°; la media aritmetica delle orientazioni del drumlin, 42,2°, risente degli assi vicini a 180°, che descrivono la stessa linea di quelli vicini a 0°. Nella piana l’asse medio vale 76,1°, con lunghezza del risultante 0,5, più bassa di quella del drumlin, 0,76.
+
+Con il trattamento assiale la differenza fra piana e drumlin vale 52,4°, con intervallo al 95% da 39,4° a 64,1°, che comprende i 45° del generatore: i due affioramenti registrano orientazioni del flusso diverse.
+
+
+
+Il pacchetto circular stima la distribuzione di von Mises e offre test di uniformità e di confronto fra campioni.
+
+Il test di Watson-Williams confronta le direzioni medie di più campioni, sotto l’ipotesi di distribuzioni di von Mises con la stessa concentrazione.
+
+Per orientazioni nello spazio, come linee e piani, si usano gli autovalori del tensore di orientazione e le proiezioni stereografiche.
+
+
+
+LIMITI E CONTROLLI
+
+Calcolare la media aritmetica degli angoli: il risultato dipende dalla posizione dello zero.
+
+Trattare come direzioni degli assi registrati fra 0° e 180°: misure a 5° e a 175° descrivono orientazioni vicine.
+
+Unire gruppi con direzioni opposte e concludere dalla lunghezza del risultante che le misure sono disperse.

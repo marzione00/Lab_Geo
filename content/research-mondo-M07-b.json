@@ -1,0 +1,117 @@
+{
+  "id": "mondo-M07-b",
+  "worldId": "M07-b",
+  "module": "M07",
+  "synthetic": true,
+  "level": 4,
+  "title": "Profondità e diametro dei crateri di Cassini b",
+  "question": "Una sola legge di potenza descrive la profondità di tutti i crateri freschi di Cassini b, dai più piccoli a quelli larghi 60 km?",
+  "narrative": [
+    "La superficie di Cassini b, priva di atmosfera, conserva i crateri da impatto per tempi geologici. Sulla Luna R. J. Pike misurò dalle fotografie delle missioni Apollo la profondità di centinaia di crateri freschi: fino a circa 15 km di diametro i crateri semplici, a forma di scodella, sono profondi circa un quinto del diametro; oltre questa soglia i crateri complessi, con picco centrale e pareti terrazzate, crescono in profondità molto più lentamente.",
+    "Il campione sintetico contiene 70 crateri freschi fra 0,5 e 60 km di diametro. Nel generatore la profondità vale 0,196 D^1,01 fino a 15 km, circa un quinto del diametro, e oltre cresce con esponente 0,3.",
+    "Una sola retta per tutti i crateri mescola due regimi morfologici. Il controllo sul diametro massimo permette di stimare la relazione dei soli crateri semplici e di confrontarla con quella dell’intero campione."
+  ],
+  "prerequisites": [
+    "M05",
+    "M07"
+  ],
+  "preparation": "Logaritmi in base 10, regressione lineare ai minimi quadrati, residui e intervalli di previsione.",
+  "steps": [
+    "Stima la retta con tutti i crateri e osserva i residui dei crateri più grandi.",
+    "Limita il diametro a 15 km e confronta l’esponente con 1.",
+    "Prevedi la profondità di un cratere di 40 km con le due rette e stabilisci quale previsione è un’estrapolazione."
+  ],
+  "limitations": [
+    "Catalogo sintetico: la transizione fra crateri semplici e complessi è netta a 15 km; nei crateri reali avviene in un intervallo di diametri.",
+    "La distanza di Cook indica quanto una coppia sposta la retta; la sua esclusione richiede una ragione fisica documentata.",
+    "L’intervallo di previsione presuppone residui indipendenti, con varianza costante nella scala della regressione."
+  ],
+  "sources": [
+    {
+      "label": "Pike 1977 · Profondità e diametro apparenti dei crateri lunari (NASA NTRS)",
+      "url": "https://ntrs.nasa.gov/citations/19780057837"
+    },
+    {
+      "label": "Pike 1980 · Geometric interpretation of lunar craters, USGS PP 1046-C",
+      "url": "https://pubs.usgs.gov/pp/1046c/report.pdf"
+    },
+    {
+      "label": "R · documentazione di lm",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html"
+    },
+    {
+      "label": "R · distanza di Cook e misure di influenza",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html"
+    },
+    {
+      "label": "Duan 1983 · Smearing estimate, JASA 78",
+      "url": "https://doi.org/10.2307/2288126"
+    }
+  ],
+  "controls": [
+    {
+      "key": "scala",
+      "type": "select",
+      "label": "Scala della regressione",
+      "value": "logaritmica",
+      "options": [
+        {
+          "value": "logaritmica",
+          "label": "Logaritmica in entrambi gli assi"
+        },
+        {
+          "value": "lineare",
+          "label": "Lineare nelle unità originali"
+        }
+      ]
+    },
+    {
+      "key": "influenti",
+      "type": "select",
+      "label": "Osservazioni influenti",
+      "value": "incluse",
+      "options": [
+        {
+          "value": "incluse",
+          "label": "Incluse nella stima"
+        },
+        {
+          "value": "escluse",
+          "label": "Escluse se la distanza di Cook supera 4/n"
+        }
+      ]
+    },
+    {
+      "key": "xmax",
+      "type": "number",
+      "label": "Diametro massimo incluso [km]",
+      "value": 60,
+      "min": 10,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "x0",
+      "type": "number",
+      "label": "Diametro della previsione [km]",
+      "value": 40,
+      "min": 1,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Coppie il diametro e la profondità: entrambe positive e distribuite su più ordini di grandezza;\n# si conservano le osservazioni fino al valore massimo scelto del diametro.\nd <- data.frame(x = observations$diametro_km, y = observations$profondita_km)\nstopifnot(all(d$x > 0), all(d$y > 0))\nd <- d[d$x <= p$xmax, ]\nstopifnot(nrow(d) >= 10)\nlogscala <- p$scala == \"logaritmica\"\nd$X <- if (logscala) log10(d$x) else d$x\nd$Y <- if (logscala) log10(d$y) else d$y\n\n# Minimi quadrati su tutte le coppie; la distanza di Cook misura quanto ciascuna osservazione\n# sposta la retta, e la soglia 4/n segnala quelle influenti.\nfit_tutte <- lm(Y ~ X, data = d)\nd$cook <- cooks.distance(fit_tutte)\nd$influente <- d$cook > 4 / nrow(d)\nusate <- if (p$influenti == \"escluse\") d[!d$influente, ] else d\nfit <- lm(Y ~ X, data = usate)\ns <- summary(fit)$coefficients\n\n# Previsione con intervallo al 95% nel valore scelto. Nel piano dei logaritmi la retta stima la\n# mediana: il fattore di Duan, media di 10 elevato ai residui, la riporta alla media.\nnuovo <- data.frame(X = if (logscala) log10(p$x0) else p$x0)\npr <- predict(fit, nuovo, interval = \"prediction\", level = 0.95)\nduan <- if (logscala) mean(10^residuals(fit)) else 1\nif (logscala) pr <- 10^pr\nmetrics <- metric(\n  \"Osservazioni usate\" = nrow(usate),\n  \"Pendenza\" = f(s[2, 1]),\n  \"Errore standard della pendenza\" = f(s[2, 2], 2),\n  \"R quadro\" = f(summary(fit)$r.squared),\n  \"Osservazioni influenti\" = sum(d$influente),\n  \"Profondità prevista [km]\" = f(pr[1]),\n  \"Limite inferiore al 95%\" = f(pr[2]),\n  \"Limite superiore al 95%\" = f(pr[3]),\n  \"Fattore di Duan\" = f(duan),\n  \"Estrapolazione\" = if (p$x0 > max(d$x) || p$x0 < min(d$x)) \"sì\" else \"no\"\n)\ndata <- data.frame(d[, c(\"x\", \"y\")], cook = round(d$cook, 4), influente = d$influente)\nnames(data)[1:2] <- c(\"diametro_km\", \"profondita_km\")\n\n# Dati, retta stimata e banda di previsione nelle unità originali; residui contro valori stimati.\ngriglia <- data.frame(X = seq(min(d$X), max(d$X), length.out = 200))\nbanda <- as.data.frame(predict(fit, griglia, interval = \"prediction\", level = 0.95))\nbanda$x <- if (logscala) 10^griglia$X else griglia$X\nif (logscala) banda[, c(\"fit\", \"lwr\", \"upr\")] <- 10^banda[, c(\"fit\", \"lwr\", \"upr\")]\nd$stato <- ifelse(d$influente, \"Influente (Cook > 4/n)\", \"Regolare\")\ng1 <- ggplot(d, aes(x = x, y = y)) +\n  geom_ribbon(data = banda, aes(x = x, ymin = lwr, ymax = upr), inherit.aes = FALSE,\n              fill = col_geo[1], alpha = 0.15) +\n  geom_line(data = banda, aes(x = x, y = fit), colour = col_geo[2], linewidth = 1) +\n  geom_point(aes(colour = stato), size = 2.4, alpha = 0.85) +\n  scale_colour_manual(values = c(\"Influente (Cook > 4/n)\" = col_geo[2], \"Regolare\" = col_geo[1])) +\n  labs(title = \"Profondità e diametro dei crateri freschi\", subtitle = paste(\"Scala\", p$scala, \"· banda: previsione al 95%\"),\n       x = \"Diametro del bordo [km]\", y = \"Profondità [km]\")\nif (logscala) g1 <- g1 + scale_x_log10() + scale_y_log10()\nusate$stimato <- fitted(fit)\nusate$residuo <- residuals(fit)\ng2 <- ggplot(usate, aes(x = stimato, y = residuo)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2.2, alpha = 0.85) +\n  labs(title = \"Residui del modello\", subtitle = if (logscala) \"Unità logaritmiche (log10)\" else \"Unità originali\",\n       x = \"Valore stimato\", y = \"Residuo\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\log_{10} y=\\beta_0+\\beta_1\\log_{10} x+\\varepsilon\\\\ y=10^{\\beta_0}\\,x^{\\beta_1}\\,10^{\\varepsilon}\\end{gathered}",
+  "formulaExplanation": "Una legge di potenza y = a x^b diventa una retta nel piano dei logaritmi: la pendenza β₁ è l’esponente b e l’intercetta β₀ è log₁₀ a. L’errore ε, additivo nei logaritmi, agisce come un fattore nelle unità originali, per cui la dispersione della profondità cresce con il suo livello.",
+  "reading": "Nella scala [[p.scala]], con il diametro fino a [[p.xmax]] km e le osservazioni influenti [[p.influenti]], la retta usa [[Osservazioni usate]] coppie: la pendenza vale [[Pendenza]] con errore standard [[Errore standard della pendenza]] e R² = [[R quadro]]. Per il diametro pari a [[p.x0]] km la previsione è [[Profondità prevista [km]]] km, fra [[Limite inferiore al 95%]] e [[Limite superiore al 95%]] km al 95%; il fattore di Duan vale [[Fattore di Duan]]. La previsione estrapola oltre i dati usati: [[Estrapolazione]]."
+}

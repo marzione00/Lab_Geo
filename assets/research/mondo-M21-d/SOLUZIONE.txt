@@ -1,0 +1,267 @@
+Cicatrici da caduta massi negli alberi di un bosco di Pistis d
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Con pochi eventi la stima locale di un tasso o di una proporzione è molto incerta. La soluzione costruisce una distribuzione a priori uniforme, di Jeffreys o ricavata da unità analoghe, la aggiorna con i dati locali in forma chiusa, su una griglia o con l’algoritmo di Metropolis, controlla con la distribuzione predittiva a priori se dati e analoghe sono compatibili e calcola la probabilità di nuovi eventi tenendo conto dell’incertezza sul parametro.
+
+
+
+SUGGERIMENTI
+
+1. Quanti eventi, o quante prove, vale una distribuzione a priori gamma o beta con parametri noti?
+
+2. Che cosa cambia fra la probabilità di un nuovo evento calcolata con la stima puntuale e quella calcolata con la distribuzione predittiva?
+
+3. Come si riconosce che i dati locali sono improbabili sotto la distribuzione a priori scelta?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Separare unità analoghe e locali
+
+Il codice verifica colonne, conteggi non negativi ed esposizioni positive, controlla che per le proporzioni gli eventi non superino le prove e separa le unità analoghe dalle locali, sommando eventi ed esposizioni di queste ultime.
+
+
+
+# Alberi con cicatrici da caduta massi nei boschi di versante: per ogni unità il numero di alberi con cicatrici da caduta massi negli ultimi 50 anni e il numero di alberi campionati; la colonna fonte distingue le unità analoghe dalle locali.
+d <- observations
+stopifnot(all(c("alberi_con_cicatrici", "alberi_campionati", "fonte") %in% names(d)), all(d$alberi_con_cicatrici >= 0), all(d$alberi_campionati > 0),
+          all(d$fonte %in% c("analogo", "locale")), any(d$fonte == "locale"), sum(d$fonte == "analogo") >= 3)
+tasso <- "proporzione" == "tasso"
+if (!tasso) stopifnot(all(d$alberi_con_cicatrici <= d$alberi_campionati))
+an <- d[d$fonte == "analogo", ]
+k <- sum(d$alberi_con_cicatrici[d$fonte == "locale"])
+n <- sum(d$alberi_campionati[d$fonte == "locale"])
+
+
+
+Le unità analoghe sono 16.
+
+
+
+2. Costruire la distribuzione a priori
+
+Con le unità analoghe il codice calcola media e varianza delle stime, sottrae la varianza attesa per il solo campionamento e ricava i parametri della gamma o della beta con il metodo dei momenti; il peso li moltiplica entrambi, conservando la media e riducendo l’informazione, in analogia con la distribuzione a priori a potenza di J. G. Ibrahim e M.-H. Chen. La distribuzione uniforme e quella di Jeffreys contengono pochissima informazione. I parametri a posteriori si ottengono sommando eventi ed esposizione.
+
+
+
+# Distribuzione a priori uniforme, di Jeffreys oppure ricavata dalle unità analoghe con il metodo dei
+# momenti: la varianza fra le unità è quella delle stime al netto della varianza media di campionamento, e il
+# peso moltiplica entrambi i parametri. La distribuzione a posteriori coniugata somma i dati locali.
+r <- an$alberi_con_cicatrici / an$alberi_campionati
+m <- mean(r)
+v <- max(var(r) - mean(if (tasso) m / an$alberi_campionati else m * (1 - m) / an$alberi_campionati), 0.1 * var(r))
+if (p$priori == "analoghi") {
+  if (tasso) {
+    a0 <- m^2 / v
+    b0 <- m / v
+  } else {
+    s <- m * (1 - m) / min(v, 0.9 * m * (1 - m)) - 1
+    a0 <- m * s
+    b0 <- (1 - m) * s
+  }
+  a0 <- p$peso * a0
+  b0 <- p$peso * b0
+} else {
+  a0 <- if (p$priori == "uniforme") 1 else 0.5
+  b0 <- if (tasso) 0 else a0
+}
+a1 <- a0 + k
+b1 <- b0 + if (tasso) n else n - k
+media_esatta <- if (tasso) a1 / b1 else a1 / (a1 + b1)
+
+
+
+Con i parametri iniziali la distribuzione a priori ha media 0,202 e informazione equivalente a 34 alberi.
+
+
+
+3. Calcolare la distribuzione a posteriori e la predittiva
+
+In forma chiusa media e quantili derivano dalla gamma o dalla beta. La griglia valuta distribuzione a priori per verosimiglianza su 2000 valori e normalizza; l’algoritmo di Metropolis propone passi casuali sul logaritmo del tasso o sul logit della proporzione, li accetta con la probabilità data dal rapporto delle densità e scarta il primo decimo della catena. La distribuzione predittiva è binomiale negativa per i tassi e beta-binomiale per le proporzioni. La stessa distribuzione, calcolata con la distribuzione a priori al posto di quella a posteriori, dà la probabilità di un risultato almeno così lontano dal centro, secondo l’idea di controllo predittivo di G. E. P. Box.
+
+
+
+# Calcolo della distribuzione a posteriori in forma chiusa, su una griglia di 2000 valori oppure con
+# l'algoritmo di Metropolis sul logaritmo del tasso o sul logit della proporzione; le stesse grandezze
+# derivano poi dalla distribuzione ottenuta: media, intervallo al 95%, probabilità oltre la soglia e
+# distribuzione predittiva degli eventi in 5 nuovi alberi.
+lpriori <- function(t) (a0 - 1) * log(t) + if (tasso) -b0 * t else (b0 - 1) * log(1 - t)
+lverosim <- function(t) k * log(t) + if (tasso) -n * t else (n - k) * log(1 - t)
+pred <- function(j, a, b, mm) if (tasso) dnbinom(j, size = a, prob = b / (b + mm)) else
+  exp(lchoose(mm, j) + lbeta(j + a, mm - j + b) - lbeta(a, b))
+verosim_futuro <- function(j, t) if (tasso) dpois(j, t * 5) else dbinom(j, 5, t)
+jmax <- if (tasso) qnbinom(0.999, size = a1, prob = b1 / (b1 + 5)) + 1 else 5
+accettazione <- NA_real_
+if (p$metodo == "coniugata") {
+  media <- media_esatta
+  lim <- if (tasso) qgamma(c(0.025, 0.975), a1, b1) else qbeta(c(0.025, 0.975), a1, b1)
+  oltre <- if (tasso) pgamma(0.3, a1, b1, lower.tail = FALSE) else pbeta(0.3, a1, b1, lower.tail = FALSE)
+  pf <- pred(0:jmax, a1, b1, 5)
+} else {
+  if (p$metodo == "griglia") {
+    th <- (seq_len(2000) - 0.5) / 2000 * if (tasso) qgamma(0.99999, a1, b1) * 1.2 else 1
+    lp <- lpriori(th) + lverosim(th)
+    w <- exp(lp - max(lp))
+    w <- w / sum(w)
+    cdf <- cumsum(w)
+    lim <- th[c(which(cdf >= 0.025)[1], which(cdf >= 0.975)[1])]
+  } else {
+    da_z <- function(z) if (tasso) exp(z) else plogis(z)
+    lz <- function(z) lpriori(da_z(z)) + lverosim(da_z(z)) + if (tasso) z else log(da_z(z) * (1 - da_z(z)))
+    passo <- 2.4 * sqrt(if (tasso) 1 / a1 else 1 / a1 + 1 / b1)
+    z <- numeric(p$iterazioni)
+    z[1] <- if (tasso) log((k + 0.5) / n) else qlogis((k + 0.5) / (n + 1))
+    l_att <- lz(z[1])
+    acc <- 0
+    for (i in 2:p$iterazioni) {
+      prop <- z[i - 1] + rnorm(1, 0, passo)
+      l_prop <- lz(prop)
+      if (log(runif(1)) < l_prop - l_att) {
+        z[i] <- prop
+        l_att <- l_prop
+        acc <- acc + 1
+      } else z[i] <- z[i - 1]
+    }
+    th <- da_z(z[-seq_len(p$iterazioni %/% 10)])
+    w <- rep(1 / length(th), length(th))
+    lim <- as.numeric(quantile(th, c(0.025, 0.975)))
+    accettazione <- acc / (p$iterazioni - 1)
+  }
+  media <- sum(w * th)
+  oltre <- sum(w[th > 0.3])
+  pf <- sapply(0:jmax, function(j) sum(w * verosim_futuro(j, th)))
+}
+pf_puntuale <- verosim_futuro(0:jmax, k / n)
+conflitto <- NA_real_
+if (p$priori == "analoghi") {
+  coda <- if (tasso) c(pnbinom(k - 1, size = a0, prob = b0 / (b0 + n), lower.tail = FALSE),
+                       pnbinom(k, size = a0, prob = b0 / (b0 + n))) else
+    c(sum(pred(k:n, a0, b0, n)), sum(pred(0:k, a0, b0, n)))
+  conflitto <- min(1, 2 * min(coda))
+}
+metrics <- metric(
+  "Unità analoghe" = nrow(an),
+  "Alberi con cicatrici nel bosco locale" = k,
+  "Alberi campionati nel bosco locale" = n,
+  "Stima di massima verosimiglianza [frazione]" = f(k / n),
+  "Media a priori [frazione]" = f(if (tasso) a0 / b0 else a0 / (a0 + b0)),
+  "Informazione a priori equivalente [alberi]" = f(if (tasso) b0 else a0 + b0),
+  "Media a posteriori [frazione]" = f(media),
+  "Limite inferiore al 95%" = f(lim[1]),
+  "Limite superiore al 95%" = f(lim[2]),
+  "Probabilità a posteriori oltre una frazione di 0,3" = f(oltre),
+  "Probabilità di almeno un albero con cicatrici in 5 nuovi alberi" = f(1 - pf[1]),
+  "Stessa probabilità con la stima puntuale" = f(1 - pf_puntuale[1]),
+  "Probabilità a priori di un risultato così estremo" = if (is.finite(conflitto) && conflitto < 0.001) "< 0.001" else
+    f(conflitto, 2),
+  "Scarto dalla media esatta [%]" = f(round(100 * (media - media_esatta) / media_esatta, 3) + 0, 2),
+  "Tasso di accettazione" = f(accettazione, 2)
+)
+data <- data.frame(d, stima = round(d$alberi_con_cicatrici / d$alberi_campionati, 5))
+
+
+
+Con i parametri iniziali la media a posteriori vale 0,28.
+
+
+
+4. Rappresentare distribuzioni e predizioni
+
+Il primo grafico sovrappone distribuzione a priori, verosimiglianza normalizzata e distribuzione a posteriori, con l’area dell’intervallo al 95% e, con l’algoritmo di Metropolis, l’istogramma dei campioni. Il secondo confronta le stime delle unità analoghe con i dati locali e con la distribuzione a posteriori. Il terzo mette a confronto la distribuzione predittiva con quella che si otterrebbe trattando la stima puntuale come valore esatto.
+
+
+
+# Distribuzioni a priori, verosimiglianza normalizzata e distribuzione a posteriori con l'intervallo al 95%;
+# stime delle unità analoghe e dell'unità locale con intervalli di Jeffreys; distribuzione predittiva degli
+# eventi in 5 nuovi alberi confrontata con quella della stima puntuale.
+dens <- function(x, a, b) if (tasso) dgamma(x, a, b) else dbeta(x, a, b)
+qq <- function(q, a, b) if (tasso) qgamma(q, a, b) else qbeta(q, a, b)
+propria <- b0 > 0
+xmax <- max(qq(0.999, a1, b1), qq(0.999, k + 1, if (tasso) n else n - k + 1),
+            if (propria) qq(0.99, a0, b0) else 0)
+if (!tasso) xmax <- min(1, xmax)
+xs <- seq(xmax / 400, xmax, length.out = 400)
+curve <- data.frame(x = rep(xs, 3), y = c(dens(xs, a1, b1), dens(xs, k + 1, if (tasso) n else n - k + 1),
+                                          if (propria) dens(xs, a0, b0) else rep(NA, length(xs))),
+                    curva = factor(rep(c("A posteriori", "Verosimiglianza normalizzata", "A priori"), each = length(xs)),
+                                   c("A priori", "Verosimiglianza normalizzata", "A posteriori")))
+ytop <- 1.1 * max(curve$y[curve$x >= 0.03 * xmax], na.rm = TRUE)
+area <- data.frame(x = xs[xs >= lim[1] & xs <= lim[2]])
+area$y <- dens(area$x, a1, b1)
+g1 <- ggplot(curve[!is.na(curve$y), ], aes(x, y, colour = curva)) +
+  geom_area(data = area, aes(x, y), inherit.aes = FALSE, fill = "#122D3B", alpha = 0.15)
+if (p$metodo == "metropolis") g1 <- g1 + geom_histogram(data = data.frame(x = th), aes(x, after_stat(density)),
+                                                        inherit.aes = FALSE, bins = 60, fill = col_geo[3], alpha = 0.35)
+g1 <- g1 + geom_line(linewidth = 1.05) + coord_cartesian(ylim = c(0, ytop)) +
+  scale_colour_manual(values = c("A priori" = col_geo[1], "Verosimiglianza normalizzata" = col_geo[2],
+                                 "A posteriori" = "#122D3B"), drop = FALSE) +
+  labs(title = "Dalla distribuzione a priori a quella a posteriori",
+       subtitle = paste0("Distribuzione a priori ", c(uniforme = "uniforme", jeffreys = "di Jeffreys",
+                                                      analoghi = "dalle unità analoghe")[[p$priori]],
+                         if (!propria) ", impropria e non disegnata" else "", " · ",
+                         c(coniugata = "forma chiusa", griglia = "griglia", metropolis = "Metropolis")[[p$metodo]],
+                         " · area: intervallo al 95%"),
+       x = "Frazione di alberi con cicatrici", y = "Densità", colour = NULL)
+ints <- function(y, nn) if (tasso) qgamma(c(0.025, 0.975), y + 0.5, nn) else qbeta(c(0.025, 0.975), y + 0.5, nn - y + 0.5)
+fo <- data.frame(unita = an$bosco, stima = r, t(sapply(seq_len(nrow(an)), function(i) ints(an$alberi_con_cicatrici[i], an$alberi_campionati[i]))),
+                 tipo = "Unità analoghe")
+names(fo)[3:4] <- c("inf", "sup")
+fo <- fo[order(fo$stima), ]
+fo <- rbind(fo, data.frame(unita = "Unità locale: dati", stima = k / n, inf = ints(k, n)[1], sup = ints(k, n)[2],
+                           tipo = "Dati locali"),
+            data.frame(unita = "Unità locale: a posteriori", stima = media, inf = lim[1], sup = lim[2], tipo = "A posteriori"))
+fo$unita <- factor(fo$unita, fo$unita)
+g2 <- ggplot(fo, aes(stima, unita, colour = tipo))
+if (propria) g2 <- g2 + annotate("rect", xmin = qq(0.025, a0, b0), xmax = qq(0.975, a0, b0), ymin = -Inf, ymax = Inf,
+                                 fill = col_geo[1], alpha = 0.12)
+g2 <- g2 + geom_errorbar(aes(xmin = inf, xmax = sup), width = 0, orientation = "y") + geom_point(size = 2.2) +
+  scale_colour_manual(values = c("Unità analoghe" = col_geo[6], "Dati locali" = col_geo[2], "A posteriori" = "#122D3B")) +
+  labs(title = "Unità analoghe e unità locale",
+       subtitle = paste("Intervalli di Jeffreys al 95%", if (propria) "· fascia: 95% a priori" else ""),
+       x = "Frazione di alberi con cicatrici", y = NULL, colour = NULL)
+pr <- data.frame(j = rep(0:jmax, 2), prob = c(pf, pf_puntuale),
+                 tipo = factor(rep(c("Predittiva a posteriori", "Stima puntuale"), each = jmax + 1),
+                               c("Predittiva a posteriori", "Stima puntuale")))
+pr <- pr[pr$j <= max(1, which(cumsum(pf) >= 0.995)[1] - 1, which(cumsum(pf_puntuale) >= 0.995)[1] - 1), ]
+g3 <- ggplot(pr, aes(j, prob, fill = tipo)) + geom_col(position = position_dodge(width = 0.8), width = 0.75) +
+  scale_fill_manual(values = c("Predittiva a posteriori" = "#122D3B", "Stima puntuale" = col_geo[2])) +
+  scale_x_continuous(breaks = function(l) unique(round(pretty(l)))) +
+  labs(title = "Eventi attesi in 5 nuovi alberi", subtitle = "Probabilità di ciascun numero di eventi",
+       x = "Alberi con cicatrici fra 5 nuovi alberi", y = "Probabilità", fill = NULL)
+plots <- list(g1, g2, g3)
+
+
+
+Nel primo grafico la distribuzione a posteriori sta fra la distribuzione a priori e la verosimiglianza, più vicina alla prima; nel secondo i dati locali superano tutti i boschi analoghi e la media a posteriori rientra nella fascia a priori; nel terzo la distribuzione predittiva concentra la probabilità su uno o due alberi, quella della stima puntuale su due o tre.
+
+
+
+INTERPRETAZIONE
+
+La stima locale vale 0,5, mentre la distribuzione a priori dei boschi analoghi ha media 0,202 e vale quanto 34 alberi, quasi il triplo dei 12 campionati. La media a posteriori, 0,28, è la media delle due stime pesata con queste informazioni, e l’intervallo al 95% va da 0,161 a 0,417; la probabilità a priori di un risultato così estremo, 0,081, indica un risultato alto e ancora compatibile con le analoghe.
+
+Con la distribuzione uniforme la media a posteriori vale 0,5, uguale alla stima locale, e con peso 0,25 vale 0,377. Il generatore assegna al bosco locale una frazione di 0,22: le analoghe avvicinano la stima al valore vero, perché qui il bosco locale è simile agli altri e i 6 alberi su 12 derivano in parte dal caso. La probabilità a posteriori di superare 0,3 passa da 0,938 con la distribuzione uniforme a 0,365 con le analoghe.
+
+La griglia riproduce la forma chiusa, con media 0,28 e limiti 0,161 e 0,417. L’algoritmo di Metropolis con 5000 iterazioni dà una media di 0,28, con uno scarto dalla forma chiusa pari a 0,16% e un tasso di accettazione di 0,45: il passo proporzionale a 2,4 deviazioni standard segue la regola di A. Gelman, G. O. Roberts e W. R. Gilks per una dimensione.
+
+
+
+Un modello gerarchico stima insieme le unità analoghe e quella locale, per esempio con i pacchetti brms o rstanarm, e propaga l’incertezza sui parametri della distribuzione fra le unità.
+
+La distribuzione a priori a potenza di Ibrahim e Chen pesa direttamente la verosimiglianza dei dati storici con un esponente fra 0 e 1, che può anche essere stimato.
+
+Gli intervalli di Clopper-Pearson e quelli esatti per un tasso di Poisson danno limiti frequentisti anche con zero eventi.
+
+
+
+LIMITI E CONTROLLI
+
+Usare la stima puntuale per prevedere nuovi eventi: con pochi dati la distribuzione predittiva è più larga e, con zero eventi osservati, assegna una probabilità positiva a eventi futuri.
+
+Scegliere una distribuzione a priori informativa senza controllare che i dati locali siano compatibili con essa.
+
+Usare poche iterazioni dell’algoritmo di Metropolis e leggere code e quantili estremi come se fossero esatti.

@@ -1,0 +1,107 @@
+{
+  "id": "mondo-M05-f",
+  "worldId": "M05-f",
+  "module": "M05",
+  "synthetic": true,
+  "level": 2,
+  "title": "L’erosione dei versanti boscati di Nereide f",
+  "question": "Di quanto si abbassa in media ogni anno il suolo sotto il bosco di Nereide f, e con quale incertezza?",
+  "narrative": [
+    "I chiodi di erosione sono aste metalliche infisse nel suolo: la variazione della parte sporgente fra due rilievi misura l’abbassamento della superficie, oppure il suo innalzamento dove si deposita materiale. Su versanti forestali della California misure di questo tipo hanno dato abbassamenti medi di 0,3 mm all’anno, saliti fino a 4,6 mm all’anno su versanti in scisto dopo il taglio con trattori.",
+    "Sui versanti di Nereide f sono stati letti 300 chiodi. Nel generatore il 90% dei chiodi registra un abbassamento normale con media 0,3 mm all’anno e deviazione standard 0,6 mm, che comprende valori negativi dove il suolo si accumula; il restante 10% cade su piccoli smottamenti e registra abbassamenti maggiori, distribuiti in modo esponenziale con media 3 mm.",
+    "La media misura il bilancio complessivo del suolo del versante, la mediana il comportamento del chiodo tipico. L’indagine confronta le due stime e i loro intervalli."
+  ],
+  "prerequisites": [
+    "M04",
+    "M05"
+  ],
+  "preparation": "Media, mediana e deviazione standard, distribuzione t di Student, idea di campione e popolazione.",
+  "steps": [
+    "Stima l’abbassamento medio con 30 chiodi e leggi i due intervalli.",
+    "Confronta media e mediana e spiega la loro differenza.",
+    "Valuta come cambia la copertura simulata passando da 10 a 300 chiodi."
+  ],
+  "limitations": [
+    "Letture sintetiche prive di errore; nei rilievi reali l’installazione dei chiodi disturba il suolo e altera le prime misure.",
+    "La copertura simulata tratta l’insieme delle 300 misure come popolazione: descrive il comportamento del metodo per campioni della numerosità scelta."
+  ],
+  "sources": [
+    {
+      "label": "Erosione superficiale di versanti forestali e tagliati misurata con chiodi (California)",
+      "url": "https://www.waterboards.ca.gov/water_issues/programs/tmdl/records/region_1/2003/ref1034.pdf"
+    },
+    {
+      "label": "Kearney e colleghi 2017 · Migliorare l’uso dei chiodi di erosione (USDA ARS)",
+      "url": "https://ars.usda.gov/ARSUserFiles/30123025/Kearney/4.%20Kearney_et_al_2017_Improving_the_utility_of_erosion_pins.pdf"
+    },
+    {
+      "label": "Hesterberg 2015 · What teachers should know about the bootstrap (arXiv)",
+      "url": "https://www.arxiv.org/pdf/1411.5279"
+    },
+    {
+      "label": "R · documentazione di quantile e sample",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "n",
+      "type": "number",
+      "label": "Misure usate",
+      "value": 30,
+      "min": 10,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "statistica",
+      "type": "select",
+      "label": "Statistica stimata",
+      "value": "media",
+      "options": [
+        {
+          "value": "media",
+          "label": "Media"
+        },
+        {
+          "value": "mediana",
+          "label": "Mediana"
+        }
+      ]
+    },
+    {
+      "key": "livello",
+      "type": "select",
+      "label": "Livello di confidenza",
+      "value": "0.95",
+      "options": [
+        {
+          "value": "0.9",
+          "label": "90%"
+        },
+        {
+          "value": "0.95",
+          "label": "95%"
+        },
+        {
+          "value": "0.99",
+          "label": "99%"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina i ricampionamenti bootstrap e i campioni della simulazione della copertura.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Le prime n misure del registro, raccolte in ordine casuale, formano il campione analizzato;\n# l'insieme delle misure fa da popolazione di riferimento per la simulazione della copertura.\ntutte <- observations$abbassamento_mm_anno\nx <- tutte[seq_len(p$n)]\nstatistica <- if (p$statistica == \"media\") mean else median\nstima <- statistica(x)\nlivello <- as.numeric(p$livello)\nalfa <- 1 - livello\n\n# Intervallo analitico: t di Student per la media; per la mediana, intervallo fra due statistiche\n# d'ordine scelte con la distribuzione binomiale, valido senza ipotesi sulla forma dei dati.\nanalitico <- function(x) {\n  n <- length(x)\n  if (p$statistica == \"media\") return(mean(x) + c(-1, 1) * qt(1 - alfa / 2, n - 1) * sd(x) / sqrt(n))\n  s <- sort(x)\n  j <- max(qbinom(alfa / 2, n, 0.5), 1)\n  c(s[j], s[n - j + 1])\n}\nic_analitico <- analitico(x)\n\n# Intervallo bootstrap percentile: 2000 ricampionamenti con reinserimento del campione.\nB <- 2000\nrepliche <- replicate(B, statistica(sample(x, replace = TRUE)))\nic_boot <- unname(quantile(repliche, c(alfa / 2, 1 - alfa / 2)))\n\n# Copertura simulata: 400 campioni di n misure estratti dall'insieme completo, contati quando\n# l'intervallo analitico contiene la statistica dell'insieme completo.\nvero <- statistica(tutte)\ncoperti <- replicate(400, { y <- sample(tutte, p$n, replace = TRUE); ic <- analitico(y); ic[1] <= vero && vero <= ic[2] })\nmetrics <- metric(\n  \"Misure usate\" = p$n,\n  \"Stima [mm/anno]\" = f(stima, 4),\n  \"Intervallo analitico, limite inferiore [mm/anno]\" = f(ic_analitico[1], 4),\n  \"Intervallo analitico, limite superiore [mm/anno]\" = f(ic_analitico[2], 4),\n  \"Intervallo bootstrap, limite inferiore [mm/anno]\" = f(ic_boot[1], 4),\n  \"Intervallo bootstrap, limite superiore [mm/anno]\" = f(ic_boot[2], 4),\n  \"Errore standard bootstrap [mm/anno]\" = f(sd(repliche), 3),\n  \"Valore sull’insieme completo [mm/anno]\" = f(vero, 4),\n  \"Copertura simulata dell’intervallo analitico\" = f(mean(coperti), 3)\n)\ndata <- data.frame(misura = seq_along(x), valore = x)\n\n# Campione con la stima e i due intervalli; distribuzione bootstrap della statistica.\nlimiti <- data.frame(metodo = c(\"Analitico\", \"Bootstrap\"), basso = c(ic_analitico[1], ic_boot[1]),\n                     alto = c(ic_analitico[2], ic_boot[2]), y = c(-0.04, -0.08))\ng1 <- ggplot(data.frame(x = x), aes(x = x)) +\n  geom_histogram(aes(y = after_stat(density)), bins = 25, fill = col_geo[1], alpha = 0.55) +\n  geom_vline(xintercept = stima, colour = col_geo[2], linewidth = 1) +\n  geom_errorbarh(data = limiti, aes(xmin = basso, xmax = alto, y = y * max(density(x)$y), colour = metodo),\n                 inherit.aes = FALSE, height = 0, linewidth = 1.6) +\n  scale_colour_manual(values = c(Analitico = col_geo[3], Bootstrap = col_geo[4])) +\n  labs(title = \"Abbassamento annuo misurato dai chiodi\", subtitle = paste0(p$n, \" misure; linea: \", p$statistica, \"; barre: intervalli al \", livello * 100, \"%\"),\n       x = \"Abbassamento [mm/anno]\", y = \"Densità\")\ng2 <- ggplot(data.frame(r = repliche), aes(x = r)) +\n  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +\n  geom_vline(xintercept = ic_boot, linetype = 2, colour = col_geo[4]) +\n  geom_vline(xintercept = vero, colour = col_geo[2], linewidth = 1) +\n  labs(title = paste(\"Distribuzione bootstrap della\", p$statistica),\n       subtitle = \"Tratteggi: intervallo percentile; linea: valore sull’insieme completo\",\n       x = \"Abbassamento [mm/anno]\", y = \"Repliche\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\bar x\\pm t_{n-1,\\,1-\\alpha/2}\\,\\frac{s}{\\sqrt n}\\\\ \\bigl[\\hat\\theta^{*}_{(\\alpha/2)},\\ \\hat\\theta^{*}_{(1-\\alpha/2)}\\bigr]\\end{gathered}",
+  "formulaExplanation": "Il primo è l’intervallo t per la media, con s deviazione standard del campione di n misure. Il secondo è l’intervallo bootstrap percentile, delimitato dai quantili α/2 e 1 − α/2 delle repliche θ̂* della statistica ricalcolata su campioni estratti con reinserimento. Per la mediana l’intervallo analitico usa due statistiche d’ordine, scelte con la distribuzione binomiale di parametro 1/2.",
+  "reading": "Con [[p.n]] misure e la [[p.statistica]], la stima vale [[Stima [mm/anno]]] mm/anno. Al livello [[p.livello]] l’intervallo analitico va da [[Intervallo analitico, limite inferiore [mm/anno]]] a [[Intervallo analitico, limite superiore [mm/anno]]] mm/anno, quello bootstrap da [[Intervallo bootstrap, limite inferiore [mm/anno]]] a [[Intervallo bootstrap, limite superiore [mm/anno]]] mm/anno. Nella simulazione con campioni della stessa numerosità l’intervallo analitico contiene il valore dell’insieme completo, [[Valore sull’insieme completo [mm/anno]]] mm/anno, in una frazione [[Copertura simulata dell’intervallo analitico]] dei casi."
+}

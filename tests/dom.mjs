@@ -266,6 +266,17 @@ assert.equal(
   d.querySelectorAll('#table-form input').length,
   2 * (w.GEO_LESSONS.M06.exercises.cards[0].table.length - 1),
 );
+// A complementary world with its own investigation loads text, code and worked solution with its page;
+// a pilot world keeps its mission on observed data.
+w.location.hash = '#esplorazione/M20-b';
+await until(() => d.querySelector('.research-mission[data-research="mondo-M20-b"] [data-solution-mode]'));
+assert(d.querySelector('.research-mission .eyebrow').textContent.startsWith('INDAGINE DEL MONDO'));
+assert(w.GEO_WORLD_RESEARCH['M20-b'].guide.stages.length >= 3);
+assert.equal(d.querySelectorAll('.research-figures img').length, 3);
+assert(d.querySelector('.research-mission a[href="assets/research/mondo-M20-b/project.zip"]'));
+w.location.hash = '#esplorazione/M01-b';
+await until(() => d.querySelector('.research-mission[data-research="usgs-quakes"]'));
+assert(d.querySelector('.research-mission .eyebrow').textContent.startsWith('ARCHIVIO OSSERVATIVO'));
 // A companion world with notebooks only, and a tappa that cites a notebook in the slide footer.
 w.location.hash = '#esercizi-M01';
 await until(() => d.querySelectorAll('.lesson-notebook-list li').length === 20);

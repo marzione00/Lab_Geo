@@ -55,7 +55,7 @@ Le cinque missioni su dati reali comprendono **23 passaggi eseguibili in R nel b
 
 Le undici spedizioni P01–P11 comprendono **44 passaggi spiegati**, con sorgenti completi formattati, commentati e scaricabili. Si eseguono in **R/RStudio locale**, estraendo il progetto R della spedizione e salvando lo script nella sua cartella principale: producono file e P10 usa anche Git. Le istruzioni R dei derivati vengono confrontate con quelle degli originali; template, dati e presentazioni non cambiano.
 
-Gli 88 mondi complementari condividono ancora le cinque missioni del rispettivo livello. La presenza del terminale in ogni destinazione non equivale a 88 progetti differenti.
+Le 71 indagini dei mondi complementari comprendono **299 passaggi spiegati**, eseguibili nel browser con la stessa logica delle missioni; i pacchetti includono `SOLUZIONE.txt`. Le altre 17 destinazioni complementari ospitano le missioni su dati reali (cinque mondi pilota) e i quaderni dei pianeti compagni M01-c…M12-c.
 
 Le guide sono mantenute in `content/solution-guides-research.json` e `content/course-solutions.json`; `scripts/prepare-course-solutions.R` genera il derivato formattato. La build ordinaria legge il derivato già incluso, senza richiedere R. Per rigenerare e verificare le soluzioni con R locale:
 
@@ -96,7 +96,7 @@ Il clic su un pianeta apre un primo piano della superficie rotante e una scheda 
 
 I 22 pianeti del corso hanno richiami ciano e un doppio anello; gli 88 pianeti complementari hanno richiami ambra e un simbolo della disciplina. Le schede distinguono l’appartenenza al percorso dal livello didattico e indicano la preparazione consigliata. Tutti i mondi restano accessibili, senza blocchi.
 
-**Avvia il mini-progetto**, oppure **Accedi all’osservatorio** nei giganti gassosi, apre una delle cinque missioni su dati osservati descritte di seguito. La sezione «Il sistema immaginario» conserva sei temi astronomici di contesto, il confronto dei cinque mondi esportabile in CSV, formule, ipotesi e fonti NASA/USGS. Il taccuino delle esplorazioni conserva risposte e autovalutazioni separatamente dal taccuino del corso; una visita non registra un completamento. Le annotazioni sono locali ed esportabili in JSON.
+Nei cinque mondi pilota **Avvia il mini-progetto** apre una delle missioni su dati osservati descritte di seguito; negli altri mondi complementari **Avvia l’indagine** apre l’indagine del mondo su dati sintetici. Nei giganti gassosi il pulsante diventa **Accedi all’osservatorio**. La sezione «Il sistema immaginario» conserva sei temi astronomici di contesto, il confronto dei cinque mondi esportabile in CSV, formule, ipotesi e fonti NASA/USGS. Il taccuino delle esplorazioni conserva risposte e autovalutazioni separatamente dal taccuino del corso; una visita non registra un completamento. Le annotazioni sono locali ed esportabili in JSON.
 
 La galassia e i sistemi sono modelli illustrativi: raggi visivi e distanze non sono in scala. Le orbite circolari conservano i rapporti fra i periodi con un’unica scala temporale. Le superfici dei mondi immaginari sono procedurali; le tredici famiglie complementari dispongono di texture 2K e 4K per gli avvicinamenti WebGL desktop compatibili. Anche Terra è un nome convenzionale della destinazione didattica; i sistemi non sono un catalogo astronomico osservato.
 
@@ -104,7 +104,7 @@ WebGL usa sfere, particelle e texture locali, senza dipendenze grafiche esterne.
 
 ## Missioni su dati osservati
 
-L’atlante associa gli 88 mondi complementari a 13 famiglie originali e cinque gradi di difficoltà. Le **cinque missioni** sono condivise dai mondi di pari livello: non si tratta di 88 dataset o progetti distinti. I 22 pianeti del corso conservano la propria identità.
+L’atlante associa gli 88 mondi complementari a 13 famiglie originali e cinque gradi di difficoltà. Le **cinque missioni** si svolgono su cinque mondi pilota, uno per livello: M01-b, M03-b, M09-e, M14-c e M16-e. Altri 71 mondi hanno un’indagine propria su dati sintetici, descritta nella sezione successiva. I 22 pianeti del corso conservano la propria identità.
 
 | Livello | Ambienti narrativi | Missione e archivio |
 |---|---|---|
@@ -118,7 +118,7 @@ L’ospitalità è una metafora didattica riferita all’esploratore umano, non 
 
 Ogni missione comprende prosa, formula con simboli e unità, controlli interattivi, codice R commentato, figure ggplot e un archivio `project.zip` autonomo. Dati, risposte originali e provenienza si trovano in `assets/research/<id>/`; i metadati didattici in `content/research-<id>.json`. Il motore verifica SHA-256 del CSV locale prima di eseguire R, senza interrogare API esterne durante la visita. La data di acquisizione e la selezione del campione sono esplicite.
 
-Per rigenerare figure e verifiche con R, installare `ggplot2` e `jsonlite`, quindi eseguire `npm run research:check` e `npm run research:package`. Il controllo nativo verifica 328 combinazioni iniziali ed estreme, 143 per le missioni e 185 per i casi di studio degli oggetti notevoli; `qa/research-r.json` riporta ambiente e risultati. I dati vengono aggiornati soltanto con una nuova acquisizione documentata, mantenendo risposte originali, filtri e impronte.
+Per rigenerare figure e verifiche con R, installare `ggplot2` e `jsonlite`, quindi eseguire `npm run research:check` e `npm run research:package`. Il controllo nativo verifica 7383 combinazioni iniziali ed estreme: 143 per le missioni, 185 per i casi di studio degli oggetti notevoli e 7055 per le indagini dei mondi; `qa/research-r.json` riporta ambiente e risultati. I dati vengono aggiornati soltanto con una nuova acquisizione documentata, mantenendo risposte originali, filtri e impronte.
 
 Le annotazioni rimangono nel taccuino delle esplorazioni e non modificano il progresso del corso.
 
@@ -135,6 +135,37 @@ Ogni oggetto notevole ha, sotto la scena, un caso di studio statistico con la st
 | Buco nero Erebo | 40 posizioni astrometriche di una stella dal 1995 al 2025 | Minimi quadrati non lineari con `optim`, errori dalla curvatura, propagazione alla massa |
 
 I campioni sono generati da `scripts/objects/casi-studio.mjs` con semi fissi; ogni `provenance.json` riporta parametri del modello, passaggi della generazione e limiti. I metadati didattici si trovano in `content/research-oggetto-<nome>.json`, le guide alle soluzioni in `content/solution-guides-research.json`.
+
+## Indagini dei mondi complementari
+
+Settantuno mondi complementari hanno un’indagine propria: un problema geologico, un campione sintetico generato dallo scenario del mondo e il metodo del modulo che ospita il sistema. Ogni indagine segue la struttura delle missioni (problema, formula, controlli, codice R eseguibile nel browser, figure, soluzione ragionata e pacchetto `project.zip`) e dichiara i parametri del generatore, per cui le stime si possono confrontare con i valori veri. Le fonti citate descrivono il fenomeno reale sulla Terra o su altri corpi del Sistema solare e i metodi di analisi; le interpretazioni riportano i valori calcolati dal codice con i parametri iniziali e con le varianti indicate.
+
+| Modulo | Problemi dei mondi |
+|---|---|
+| T00 · Calcolo scientifico | Portata di un fiume da una sezione misurata, energia solare di una giornata, carbonio organico del suolo, area di un paleoalveo sepolto |
+| M01 · Dati e misura | Taratura di uno spettrometro portatile, sonde di temperatura della regolite |
+| M02 · Programmare in R | Temperature delle fumarole, piogge giornaliere dei pluviometri, portata delle sorgenti |
+| M03 · Visualizzazione | Metano disciolto nelle pozze palustri, granulometria delle dune lineari |
+| M04 · Probabilità | Distacchi di iceberg, impatti di meteoroidi, esplosioni di un cratere |
+| M05 · Stima e incertezza | Corrente a getto dal moto delle nubi, nitrati nelle acque costiere, erosione dei versanti boscati |
+| M06 · Test di ipotesi | Argilla nei suoli dei terrazzi, spessore del ghiaccio marino misurato con due metodi, durezza del granito fresco e alterato |
+| M07 · Regressione | Profondità e diametro dei crateri, altezza e diametro dei vulcani a scudo, concentrazione dei sedimenti e portata |
+| M08 · Analisi multivariata | Sedimenti fluviali e substrato, morfometria dei bacini, chimica delle acque delle torbiere |
+| M09 · Serie temporali | Abbassamento della falda nelle oasi, sollevamento misurato da una stazione GNSS |
+| M10 · Previsione | Biossido di zolfo sopra le nubi, portata di un fiume, temperatura superficiale dell’oceano |
+| M11 · Statistica spaziale | Biomassa forestale e validazione spaziale, granulometria di un mare di dune, spessore della neve sul ghiaccio marino |
+| M12 · Raster e morfometria | Pendenze su granito e scisti, pendenze e risoluzione del modello del terreno, nubi alte nella banda del metano |
+| M13 · Archivi sedimentari | Episodio secco di un lago, datazione fuori sequenza, crescita di una stalagmite, età della base di un loess |
+| M14 · Estremi e rischio | Carico di neve di progetto, magnitudo con tempo di ritorno di 500 anni, dose di un evento di particelle |
+| M15 · Riproducibilità | Rapporto CO₂/SO₂ di un bollettino vulcanico, acidità delle piogge, nitrati nei pozzi, densità apparente dei suoli |
+| M16 · Classificazione | Noduli polimetallici, frane superficiali, alterazione idrotermale |
+| M17 · Dati composizionali | Till e depositi glaciolacustri, ossidi maggiori delle lave, gas delle fumarole, metalli sotto il limite di rivelabilità |
+| M18 · Dati direzionali | Venti nelle bande di nubi, paleocorrenti, orientazione dei clasti nel till, caduta degli alberi dopo una tempesta |
+| M19 · Datazione radiometrica | Luminescenza di aliquote parzialmente sbiancate, datazioni al radiocarbonio, età di esposizione di una morena, zirconi di un tufo |
+| M20 · Modelli lineari generalizzati | Frane per unità di versante, crateri su aree di conteggio diverse, terremoti e sollevamento in una caldera, fulmini di un gigante gassoso |
+| M21 · Inferenza bayesiana | Piene storiche, torbiditi sismiche in conflitto con i segmenti analoghi, cicatrici da caduta massi, pozzi senza superamenti della soglia per l’arsenico |
+
+Le specifiche sono in `scripts/worlds/spec/<modulo>.py` e i generatori in `scripts/worlds/generatori.R`; `sh scripts/worlds/aggiorna.sh [filtro]` rigenera scenari, campioni con impronta SHA-256, progetti, valori di riferimento e guide. `Rscript scripts/check-research.R mondo-M20` verifica i soli progetti indicati, senza aggiornare `qa/research-r.json`.
 
 ## Avvio rapido
 

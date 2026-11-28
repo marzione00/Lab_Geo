@@ -1,0 +1,101 @@
+{
+  "id": "mondo-M17-e",
+  "worldId": "M17-e",
+  "module": "M17",
+  "synthetic": true,
+  "level": 4,
+  "title": "Il rapporto fra zolfo e carbonio nei gas delle fumarole di Proteo e",
+  "question": "I gas delle fumarole dei due campi di Proteo e differiscono nel rapporto fra zolfo e carbonio, e perché CO2 e SO2 sembrano crescere insieme?",
+  "narrative": [
+    "Due campi di fumarole di Proteo e, a nord e a sud del cratere, sono stati campionati 40 volte ciascuno. Le analisi danno le percentuali molari di H2O, CO2, SO2, H2S e HCl.",
+    "Nei gas vulcanici il vapore acqueo è di solito il componente più abbondante, seguito da anidride carbonica e anidride solforosa. Nel generatore la quantità complessiva dei gas secchi varia da un campione all’altro con un fattore comune a tutte le specie secche, e il campo sud ha meno zolfo rispetto al carbonio.",
+    "Le analisi dei gas si riportano spesso anche come composizione secca, senza vapore. L’indagine confronta le correlazioni nelle due chiusure e stima la differenza fra i campi con il bilancio fra le specie dello zolfo e l’anidride carbonica."
+  ],
+  "prerequisites": [
+    "M04",
+    "M17"
+  ],
+  "preparation": "Logaritmi e rapporti, media geometrica, correlazione, test t di Welch.",
+  "steps": [
+    "Leggi la correlazione fra CO2 e SO2 nel campo nord con e senza vapore.",
+    "Confronta il bilancio fra zolfo e carbonio dei due campi e il suo intervallo.",
+    "Confronta i centri aritmetico e geometrico della CO2."
+  ],
+  "limitations": [
+    "Campione sintetico: le analisi reali dei gas di fumarola includono anche idrogeno, monossido di carbonio e altre specie minori.",
+    "La sostituzione con una frazione fissa del limite tratta allo stesso modo tutti i valori sotto il limite; i metodi basati su modelli dei log-rapporti stimano un valore diverso per ogni campione.",
+    "Il confronto dei bilanci usa il test t di Welch, che presuppone bilanci approssimativamente normali in ciascun gruppo.",
+    "Le correlazioni fra proporzioni sono calcolate entro un solo gruppo, perché mescolando gruppi diversi la distanza fra i loro centri domina le correlazioni."
+  ],
+  "sources": [
+    {
+      "label": "McGee e Gerlach 1995 · Volcanic gas, USGS Open-File Report 95-85",
+      "url": "https://doi.org/10.3133/ofr9585"
+    },
+    {
+      "label": "Aitchison 1982 · The statistical analysis of compositional data, Journal of the Royal Statistical Society B 44",
+      "url": "https://doi.org/10.1111/j.2517-6161.1982.tb01195.x"
+    },
+    {
+      "label": "Egozcue e Pawlowsky-Glahn 2005 · Groups of parts and their balances in compositional data analysis, Mathematical Geology 37",
+      "url": "https://doi.org/10.1007/s11004-005-7381-9"
+    }
+  ],
+  "controls": [
+    {
+      "key": "composizione",
+      "type": "select",
+      "label": "Parti analizzate",
+      "value": "completa",
+      "options": [
+        {
+          "value": "completa",
+          "label": "Composizione completa"
+        },
+        {
+          "value": "sottocomposizione",
+          "label": "Sottocomposizione senza H2O"
+        }
+      ]
+    },
+    {
+      "key": "centro",
+      "type": "select",
+      "label": "Centro dei gruppi",
+      "value": "aritmetico",
+      "options": [
+        {
+          "value": "aritmetico",
+          "label": "Media aritmetica delle proporzioni"
+        },
+        {
+          "value": "geometrico",
+          "label": "Medie geometriche richiuse"
+        }
+      ]
+    },
+    {
+      "key": "fattore",
+      "type": "number",
+      "label": "Frazione del limite assegnata ai valori sotto il limite",
+      "value": 0.65,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Analisi dei gas delle fumarole: ogni riga è una composizione in percentuale molare; un valore negativo indica una misura sotto il limite\n# di rivelabilità, pari al suo valore assoluto. La sottocomposizione esclude H2O.\nd <- observations\ntutte <- c(\"H2O\", \"CO2\", \"SO2\", \"H2S\", \"HCl\")\nparti <- if (p$composizione == \"sottocomposizione\") setdiff(tutte, \"H2O\") else tutte\nstopifnot(all(c(\"gruppo\", tutte) %in% names(d)), !anyNA(d[tutte]), all(d[tutte] != 0),\n          all(d$gruppo %in% c(\"nord\", \"sud\")))\nchiudi <- function(cols) {\n  M <- as.matrix(d[cols])\n  M[M < 0] <- p$fattore * abs(M[M < 0])\n  M / rowSums(M)\n}\nX <- chiudi(parti)\nsotto <- rowSums(d[parti] < 0)\n\n# Associazioni entro il gruppo nord: correlazioni fra percentuali nella composizione completa e nella\n# sottocomposizione, varianze dei log-rapporti, che dipendono soltanto dalle due parti confrontate.\nuno <- d$gruppo == \"nord\"\nXc <- chiudi(tutte)[uno, ]\nXs <- chiudi(setdiff(tutte, \"H2O\"))[uno, ]\ncoppie <- combn(setdiff(tutte, \"H2O\"), 2)\nr_c <- apply(coppie, 2, function(k) cor(Xc[, k[1]], Xc[, k[2]]))\nr_s <- apply(coppie, 2, function(k) cor(Xs[, k[1]], Xs[, k[2]]))\nr_x <- apply(combn(parti, 2), 2, function(k) cor(X[uno, k[1]], X[uno, k[2]]))\nvlr <- function(Y) var(log(Y[, \"CO2\"] / Y[, \"SO2\"]))\n\n# Centri dei gruppi, aritmetico oppure geometrico richiuso, e bilancio zolfo contro carbonio: logaritmo del rapporto fra\n# le medie geometriche dei due gruppi di parti, con il fattore che lo rende una coordinata ortonormale.\ncentro <- function(Y) {\n  if (p$centro == \"aritmetico\") return(colMeans(Y))\n  g <- exp(colMeans(log(Y)))\n  g / sum(g)\n}\nC1 <- centro(X[d$gruppo == \"nord\", , drop = FALSE])\nC2 <- centro(X[d$gruppo == \"sud\", , drop = FALSE])\nnum <- intersect(c(\"SO2\", \"H2S\"), parti)\nden <- intersect(c(\"CO2\"), parti)\nL <- log(X)\nbil <- sqrt(length(num) * length(den) / (length(num) + length(den))) *\n  (rowMeans(L[, num, drop = FALSE]) - rowMeans(L[, den, drop = FALSE]))\ntt <- t.test(bil[d$gruppo == \"sud\"], bil[d$gruppo == \"nord\"])\nmetrics <- metric(\n  \"Campioni\" = nrow(d),\n  \"Parti analizzate\" = length(parti),\n  \"Valori sotto il limite\" = sum(sotto),\n  \"Correlazioni negative fra le coppie [%]\" = f(100 * mean(r_x < 0)),\n  \"Correlazione fra CO2 e SO2\" = f(cor(X[uno, \"CO2\"], X[uno, \"SO2\"]), 2),\n  \"Correlazione fra CO2 e SO2 nella composizione completa\" = f(cor(Xc[, \"CO2\"], Xc[, \"SO2\"]), 2),\n  \"Correlazione fra CO2 e SO2 nella sottocomposizione\" = f(cor(Xs[, \"CO2\"], Xs[, \"SO2\"]), 2),\n  \"Varianza di ln(CO2/SO2) nella composizione completa\" = f(vlr(Xc)),\n  \"Varianza di ln(CO2/SO2) nella sottocomposizione\" = f(vlr(Xs)),\n  \"CO2 nel centro di nord [%]\" = f(100 * C1[[\"CO2\"]]),\n  \"CO2 nel centro di sud [%]\" = f(100 * C2[[\"CO2\"]]),\n  \"Bilancio medio in nord\" = f(mean(bil[d$gruppo == \"nord\"])),\n  \"Bilancio medio in sud\" = f(mean(bil[d$gruppo == \"sud\"])),\n  \"Differenza di bilancio sud meno nord\" = f(tt$estimate[[1]] - tt$estimate[[2]]),\n  \"Limite inferiore al 95%\" = f(tt$conf.int[1]),\n  \"Limite superiore al 95%\" = f(tt$conf.int[2])\n)\ndata <- data.frame(campione = d$campione, gruppo = factor(d$gruppo, c(\"nord\", \"sud\")),\n                   bilancio = round(bil, 4), sotto_limite = sotto)\n\n# Diagramma ternario di CO2, SO2 e H2S con i centri dei gruppi; correlazioni fra le stesse coppie\n# nella composizione completa e nella sottocomposizione; bilancio per gruppo.\nternario <- function(Y) {\n  Y <- as.data.frame(Y)\n  T <- cbind(with(Y, CO2), with(Y, SO2), with(Y, H2S))\n  T <- T / rowSums(T)\n  data.frame(x = T[, 2] + T[, 3] / 2, y = T[, 3] * sqrt(3) / 2)\n}\npt <- cbind(ternario(X), gruppo = factor(d$gruppo, c(\"nord\", \"sud\")))\nct <- cbind(ternario(rbind(C1, C2)), gruppo = factor(c(\"nord\", \"sud\"), c(\"nord\", \"sud\")))\nbordo <- data.frame(x = c(0, 1, 0.5, 0), y = c(0, 0, sqrt(3) / 2, 0))\nvertici <- data.frame(x = c(-0.04, 1.04, 0.5), y = c(-0.05, -0.05, sqrt(3) / 2 + 0.05),\n                      lab = c(\"CO2\", \"SO2\", \"H2S\"))\ng1 <- ggplot(pt, aes(x, y, colour = gruppo)) +\n  geom_path(data = bordo, aes(x, y), colour = \"grey50\", inherit.aes = FALSE) +\n  geom_point(alpha = 0.6, size = 1.8) +\n  geom_point(data = ct, shape = 23, size = 5, fill = \"white\", stroke = 1.5) +\n  geom_text(data = vertici, aes(x, y, label = lab), inherit.aes = FALSE, size = 5) +\n  scale_colour_manual(values = col_geo[1:2]) + coord_equal(xlim = c(-0.2, 1.2), clip = \"off\") +\n  theme(axis.text = element_blank(), axis.title = element_blank(), panel.grid.major = element_blank()) +\n  labs(title = \"Diagramma ternario\",\n       subtitle = paste(\"Rombi: centri\", if (p$centro == \"aritmetico\") \"aritmetici\" else \"geometrici\",\n                        \"dei gruppi\"))\ncop <- data.frame(coppia = rep(apply(coppie, 2, paste, collapse = \"–\"), 2), r = c(r_c, r_s),\n                  composizione = rep(c(\"Completa\", \"Senza H2O\"), each = ncol(coppie)))\ng2 <- ggplot(cop, aes(r, reorder(coppia, r), colour = composizione)) +\n  geom_vline(xintercept = 0, colour = \"grey60\") +\n  geom_line(aes(group = coppia), colour = \"grey70\") + geom_point(size = 2.6) +\n  scale_colour_manual(values = col_geo[1:2]) +\n  labs(title = \"Correlazioni fra percentuali\",\n       subtitle = \"Gruppo nord · stesse coppie, due chiusure diverse\", x = \"Correlazione\", y = NULL)\ng3 <- ggplot(data, aes(gruppo, bilancio, colour = gruppo)) + geom_boxplot(outlier.shape = NA, width = 0.5) +\n  geom_jitter(aes(shape = sotto_limite > 0), width = 0.15, size = 2, alpha = 0.7) +\n  scale_colour_manual(values = col_geo[1:2], guide = \"none\") +\n  scale_shape_manual(values = c(\"FALSE\" = 16, \"TRUE\" = 4),\n                     labels = c(\"Tutte misurate\", \"Con valori sostituiti\")) +\n  labs(title = \"Bilancio zolfo contro carbonio\",\n       subtitle = paste(\"Valori sotto il limite sostituiti con\", format(p$fattore, decimal.mark = \",\"),\n                        \"volte il limite\"), x = NULL, y = \"Bilancio\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\mathcal C(\\mathbf x)=\\dfrac{\\mathbf x}{\\sum_j x_j},\\qquad \\bar{\\mathbf x}_{\\mathrm{geo}}=\\mathcal C\\!\\left(e^{\\overline{\\ln x_1}},\\dots,e^{\\overline{\\ln x_D}}\\right)\\\\ b=\\sqrt{\\dfrac{rs}{r+s}}\\,\\ln\\dfrac{\\left(\\prod_{i\\in R}x_i\\right)^{1/r}}{\\left(\\prod_{j\\in S}x_j\\right)^{1/s}},\\qquad \\operatorname{var}\\left(\\ln\\dfrac{x_i}{x_j}\\right)\\end{gathered}",
+  "formulaExplanation": "La chiusura C divide ogni composizione per la somma delle sue parti. Il centro geometrico richiude le medie geometriche delle singole parti; il centro aritmetico media direttamente le proporzioni. Il bilancio b confronta le medie geometriche di un gruppo R di r parti e di un gruppo S di s parti, e il fattore sotto radice lo rende una coordinata ortonormale. La varianza del logaritmo del rapporto fra due parti resta la stessa in ogni sottocomposizione che le contiene entrambe.",
+  "reading": "Con [[Parti analizzate]] parti su [[Campioni]] campioni, [[Valori sotto il limite]] valori sotto il limite di rivelabilità ricevono [[p.fattore]] volte il limite. Quota di coppie con correlazione negativa nel gruppo nord: [[Correlazioni negative fra le coppie [%]]]%; la correlazione fra CO2 e SO2 vale [[Correlazione fra CO2 e SO2 nella composizione completa]] nella composizione completa e [[Correlazione fra CO2 e SO2 nella sottocomposizione]] senza H2O, mentre la varianza di ln(CO2/SO2) vale [[Varianza di ln(CO2/SO2) nella composizione completa]] e [[Varianza di ln(CO2/SO2) nella sottocomposizione]]. Nel centro [[p.centro]] CO2 vale [[CO2 nel centro di nord [%]]]% in nord e [[CO2 nel centro di sud [%]]]% in sud. Il bilancio zolfo contro carbonio vale in media [[Bilancio medio in nord]] in nord e [[Bilancio medio in sud]] in sud; la differenza, [[Differenza di bilancio sud meno nord]], ha intervallo al 95% da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]]."
+}

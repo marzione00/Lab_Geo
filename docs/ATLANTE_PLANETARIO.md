@@ -12,7 +12,7 @@ L’atlante organizza la navigazione su tre livelli: una galassia con 22 sistemi
 | Clic sul pianeta o sul suo nome nel menu | Apre il primo piano e la scheda scientifica |
 | Localizza la destinazione | Seleziona il pianeta che ospita il modulo |
 | Entra nel modulo | Apre gli esperimenti del modulo |
-| Avvia il mini-progetto / Accedi all’osservatorio | Apre la missione su dati osservati e la sua soluzione R |
+| Avvia il mini-progetto / Avvia l’indagine / Accedi all’osservatorio | Apre la missione su dati osservati del mondo pilota, oppure l’indagine del mondo su dati sintetici, con la soluzione R |
 | Vista completa del sistema | Riporta la camera alla vista orbitale |
 | Nuova configurazione | Estrae un’altra configurazione sintetica e aggiorna il collegamento |
 | Torna alla galassia | Ritorna ai 17 sistemi |
@@ -25,7 +25,7 @@ Il trascinamento e le frecce sul canvas controllano azimut e inclinazione; più,
 
 Il corso è identificato da ciano, doppio anello e codice del modulo; gli approfondimenti complementari da ambra, simbolo disciplinare ed etichetta «Esplorazione». Il colore non è l’unico segnale. Schede, collegamenti da tastiera e menu mobili espongono preparazione consigliata e livello; nessun prerequisito impedisce l’accesso.
 
-Le rotte `#esplorazione/M05-e?v=0` e analoghe conservano l’identificatore del mondo e la configurazione sintetica. I mondi principali vengono rifiutati da queste rotte, perché appartengono al percorso del corso. Le 88 destinazioni condividono cinque missioni su dati osservati, associate al livello didattico delle tredici famiglie planetarie. Ogni missione offre suggerimenti, soluzione ragionata, codice completo e pacchetto autonomo. Nei dettagli del modello sintetico restano sei temi astronomici di contesto: mondi rocciosi, vulcanici, temperati, gassosi, desertici e ghiacciati. I sei temi, i cinque progetti e le tredici famiglie descrivono aspetti differenti dell’atlante.
+Le rotte `#esplorazione/M05-e?v=0` e analoghe conservano l’identificatore del mondo e la configurazione sintetica. I mondi principali vengono rifiutati da queste rotte, perché appartengono al percorso del corso. Delle 88 destinazioni, cinque mondi pilota (M01-b, M03-b, M09-e, M14-c, M16-e) ospitano le missioni su dati osservati, una per livello didattico; dodici mondi compagni (M01-c…M12-c) ospitano i quaderni di esercizi e i notebook delle lezioni; gli altri 71 hanno un’indagine propria, con un problema geologico e un campione sintetico generato dallo scenario del mondo, al livello della sua famiglia planetaria. Missioni e indagini offrono suggerimenti, soluzione ragionata, codice completo e pacchetto autonomo. Nei dettagli del modello sintetico restano sei temi astronomici di contesto: mondi rocciosi, vulcanici, temperati, gassosi, desertici e ghiacciati. I sei temi, le missioni e le indagini e le tredici famiglie descrivono aspetti differenti dell’atlante.
 
 Il taccuino `#taccuino-esplorazioni` utilizza la chiave `geostat-explorations-v1`. Una registrazione richiede un’annotazione e un salvataggio esplicito; il taccuino non registra completamenti né autovalutazioni. Il semplice accesso non scrive dati. I valori importati dallo storage sono validati e il testo viene escapato prima della visualizzazione. L’esportazione JSON permette di conservare il lavoro; non è previsto un caricamento di annotazioni da file. Il taccuino del corso mantiene la copertura M05 già disponibile, senza estenderla implicitamente a tutti i moduli.
 

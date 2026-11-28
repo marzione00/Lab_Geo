@@ -37,6 +37,7 @@
   const labDetails = () => loadData('experiments-details.js', () => !!window.GEO_LABS?.detailed);
   const solutions = () => loadData('solution-data.js', () => !!window.GEO_SOLUTIONS);
   const lessonData = id => loadData('lessons/' + id + '.js', () => !!window.GEO_LESSONS?.[id]);
+  const worldData = id => loadData('worlds/' + id + '.js', () => !!window.GEO_WORLD_RESEARCH?.[id]);
   const lessonIndex = window.GEO_LESSON_INDEX || {};
   // Briefing: stylesheet and script, both with SRI, loaded only when the briefing or a hint is shown.
   let briefingStyle = null;
@@ -387,6 +388,9 @@
       main.innerHTML = html`<section class="error"><h1>Pagina non trovata</h1><p>Il collegamento non corrisponde a un modulo o a una tappa del corso.</p>${link('#indice', 'Torna all’indice', 'button')}</section>`;
     },
   };
+  // A world with its own investigation loads the full text and the worked solution with the page.
+  const worldPage = r =>
+    r.type === 'exploration' && window.GeoResearch?.forWorld(r.world)?.synthetic ? worldData(r.world) : null;
   // Lab details and worked solutions arrive before the views that read them; false if the route changed meanwhile.
   async function routeData(r, token) {
     if (r.type === 'lesson' || r.type === 'exercises' || r.type === 'deepening') {
@@ -398,7 +402,7 @@
     if (r.type !== 'experiment' && r.type !== 'exploration' && r.type !== 'object') return true;
     if (!window.GEO_LABS?.detailed && r.type === 'experiment')
       main.innerHTML = html`<p class="loading">Apertura del laboratorio…</p>`;
-    await Promise.all([labDetails(), r.type === 'experiment' ? null : solutions()]);
+    await Promise.all([labDetails(), r.type === 'experiment' ? null : solutions(), worldPage(r)]);
     return token === renderId;
   }
   async function moduleView(r, token) {

@@ -1,0 +1,198 @@
+Till e depositi glaciolacustri di Proteo b
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Una composizione porta informazione relativa: contano i rapporti fra le parti, e la somma costante lega le proporzioni fra loro. La soluzione sostituisce i valori sotto il limite di rivelabilità, confronta le correlazioni fra proporzioni in due chiusure diverse con le varianze dei log-rapporti, calcola i centri dei gruppi e li confronta con un bilancio fra due insiemi di parti.
+
+
+
+SUGGERIMENTI
+
+1. Se una parte domina la somma, che cosa accade alle proporzioni delle altre quando essa aumenta?
+
+2. Il rapporto fra due parti cambia se si elimina una terza parte e si richiude la composizione?
+
+3. Il logaritmo di zero è definito?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Sostituire e chiudere
+
+Il codice verifica colonne e gruppi, individua i valori negativi, che indicano misure sotto il limite, e li sostituisce con una frazione del limite. La chiusura divide poi ogni riga per la sua somma: i rapporti fra le parti misurate restano quelli originali, come nella sostituzione moltiplicativa.
+
+
+
+# Analisi granulometriche: ogni riga è una composizione in percentuale in peso; un valore negativo indica una misura sotto il limite
+# di rivelabilità, pari al suo valore assoluto. La sottocomposizione esclude ghiaia.
+d <- observations
+tutte <- c("ghiaia", "sabbia", "limo", "argilla")
+parti <- if (p$composizione == "sottocomposizione") setdiff(tutte, "ghiaia") else tutte
+stopifnot(all(c("gruppo", tutte) %in% names(d)), !anyNA(d[tutte]), all(d[tutte] != 0),
+          all(d$gruppo %in% c("till", "glaciolacustre")))
+chiudi <- function(cols) {
+  M <- as.matrix(d[cols])
+  M[M < 0] <- p$fattore * abs(M[M < 0])
+  M / rowSums(M)
+}
+X <- chiudi(parti)
+sotto <- rowSums(d[parti] < 0)
+
+
+
+Con i parametri iniziali i valori sotto il limite sono 27.
+
+
+
+2. Confrontare le associazioni
+
+Entro il gruppo till il codice calcola le correlazioni fra proporzioni per tutte le coppie, prima nella composizione completa e poi senza ghiaia, e la varianza del logaritmo del rapporto fra sabbia e limo nelle due chiusure.
+
+
+
+# Associazioni entro il gruppo till: correlazioni fra percentuali nella composizione completa e nella
+# sottocomposizione, varianze dei log-rapporti, che dipendono soltanto dalle due parti confrontate.
+uno <- d$gruppo == "till"
+Xc <- chiudi(tutte)[uno, ]
+Xs <- chiudi(setdiff(tutte, "ghiaia"))[uno, ]
+coppie <- combn(setdiff(tutte, "ghiaia"), 2)
+r_c <- apply(coppie, 2, function(k) cor(Xc[, k[1]], Xc[, k[2]]))
+r_s <- apply(coppie, 2, function(k) cor(Xs[, k[1]], Xs[, k[2]]))
+r_x <- apply(combn(parti, 2), 2, function(k) cor(X[uno, k[1]], X[uno, k[2]]))
+vlr <- function(Y) var(log(Y[, "sabbia"] / Y[, "limo"]))
+
+
+
+La correlazione fra sabbia e limo vale 0,057 nella composizione completa e −0,89 senza ghiaia.
+
+
+
+3. Calcolare centri e bilancio
+
+centro restituisce la media aritmetica delle proporzioni oppure il centro geometrico richiuso. Il bilancio fini contro grossolani confronta le medie geometriche dei due insiemi di parti, limitati alle parti presenti nella composizione analizzata, e il test t di Welch stima la differenza fra i gruppi con il suo intervallo al 95%.
+
+
+
+# Centri dei gruppi, aritmetico oppure geometrico richiuso, e bilancio fini contro grossolani: logaritmo del rapporto fra
+# le medie geometriche dei due gruppi di parti, con il fattore che lo rende una coordinata ortonormale.
+centro <- function(Y) {
+  if (p$centro == "aritmetico") return(colMeans(Y))
+  g <- exp(colMeans(log(Y)))
+  g / sum(g)
+}
+C1 <- centro(X[d$gruppo == "till", , drop = FALSE])
+C2 <- centro(X[d$gruppo == "glaciolacustre", , drop = FALSE])
+num <- intersect(c("limo", "argilla"), parti)
+den <- intersect(c("ghiaia", "sabbia"), parti)
+L <- log(X)
+bil <- sqrt(length(num) * length(den) / (length(num) + length(den))) *
+  (rowMeans(L[, num, drop = FALSE]) - rowMeans(L[, den, drop = FALSE]))
+tt <- t.test(bil[d$gruppo == "glaciolacustre"], bil[d$gruppo == "till"])
+metrics <- metric(
+  "Campioni" = nrow(d),
+  "Parti analizzate" = length(parti),
+  "Valori sotto il limite" = sum(sotto),
+  "Correlazioni negative fra le coppie [%]" = f(100 * mean(r_x < 0)),
+  "Correlazione fra sabbia e limo" = f(cor(X[uno, "sabbia"], X[uno, "limo"]), 2),
+  "Correlazione fra sabbia e limo nella composizione completa" = f(cor(Xc[, "sabbia"], Xc[, "limo"]), 2),
+  "Correlazione fra sabbia e limo nella sottocomposizione" = f(cor(Xs[, "sabbia"], Xs[, "limo"]), 2),
+  "Varianza di ln(sabbia/limo) nella composizione completa" = f(vlr(Xc)),
+  "Varianza di ln(sabbia/limo) nella sottocomposizione" = f(vlr(Xs)),
+  "sabbia nel centro di till [%]" = f(100 * C1[["sabbia"]]),
+  "sabbia nel centro di glaciolacustre [%]" = f(100 * C2[["sabbia"]]),
+  "Bilancio medio in till" = f(mean(bil[d$gruppo == "till"])),
+  "Bilancio medio in glaciolacustre" = f(mean(bil[d$gruppo == "glaciolacustre"])),
+  "Differenza di bilancio glaciolacustre meno till" = f(tt$estimate[[1]] - tt$estimate[[2]]),
+  "Limite inferiore al 95%" = f(tt$conf.int[1]),
+  "Limite superiore al 95%" = f(tt$conf.int[2])
+)
+data <- data.frame(campione = d$campione, gruppo = factor(d$gruppo, c("till", "glaciolacustre")),
+                   bilancio = round(bil, 4), sotto_limite = sotto)
+
+
+
+Con i parametri iniziali la differenza di bilancio vale 3,59.
+
+
+
+4. Rappresentare composizioni, correlazioni e bilanci
+
+Il diagramma ternario richiude tre parti, o loro somme, e le colloca in un triangolo equilatero, con i rombi nei centri dei gruppi. Il secondo grafico confronta le correlazioni delle stesse coppie nelle due chiusure. Il terzo mostra i bilanci per gruppo e distingue i campioni con valori sostituiti.
+
+
+
+# Diagramma ternario di Sabbia, Limo e Argilla con i centri dei gruppi; correlazioni fra le stesse coppie
+# nella composizione completa e nella sottocomposizione; bilancio per gruppo.
+ternario <- function(Y) {
+  Y <- as.data.frame(Y)
+  T <- cbind(with(Y, sabbia), with(Y, limo), with(Y, argilla))
+  T <- T / rowSums(T)
+  data.frame(x = T[, 2] + T[, 3] / 2, y = T[, 3] * sqrt(3) / 2)
+}
+pt <- cbind(ternario(X), gruppo = factor(d$gruppo, c("till", "glaciolacustre")))
+ct <- cbind(ternario(rbind(C1, C2)), gruppo = factor(c("till", "glaciolacustre"), c("till", "glaciolacustre")))
+bordo <- data.frame(x = c(0, 1, 0.5, 0), y = c(0, 0, sqrt(3) / 2, 0))
+vertici <- data.frame(x = c(-0.04, 1.04, 0.5), y = c(-0.05, -0.05, sqrt(3) / 2 + 0.05),
+                      lab = c("Sabbia", "Limo", "Argilla"))
+g1 <- ggplot(pt, aes(x, y, colour = gruppo)) +
+  geom_path(data = bordo, aes(x, y), colour = "grey50", inherit.aes = FALSE) +
+  geom_point(alpha = 0.6, size = 1.8) +
+  geom_point(data = ct, shape = 23, size = 5, fill = "white", stroke = 1.5) +
+  geom_text(data = vertici, aes(x, y, label = lab), inherit.aes = FALSE, size = 5) +
+  scale_colour_manual(values = col_geo[1:2]) + coord_equal(xlim = c(-0.2, 1.2), clip = "off") +
+  theme(axis.text = element_blank(), axis.title = element_blank(), panel.grid.major = element_blank()) +
+  labs(title = "Diagramma ternario",
+       subtitle = paste("Rombi: centri", if (p$centro == "aritmetico") "aritmetici" else "geometrici",
+                        "dei gruppi"))
+cop <- data.frame(coppia = rep(apply(coppie, 2, paste, collapse = "–"), 2), r = c(r_c, r_s),
+                  composizione = rep(c("Completa", "Senza ghiaia"), each = ncol(coppie)))
+g2 <- ggplot(cop, aes(r, reorder(coppia, r), colour = composizione)) +
+  geom_vline(xintercept = 0, colour = "grey60") +
+  geom_line(aes(group = coppia), colour = "grey70") + geom_point(size = 2.6) +
+  scale_colour_manual(values = col_geo[1:2]) +
+  labs(title = "Correlazioni fra percentuali",
+       subtitle = "Gruppo till · stesse coppie, due chiusure diverse", x = "Correlazione", y = NULL)
+g3 <- ggplot(data, aes(gruppo, bilancio, colour = gruppo)) + geom_boxplot(outlier.shape = NA, width = 0.5) +
+  geom_jitter(aes(shape = sotto_limite > 0), width = 0.15, size = 2, alpha = 0.7) +
+  scale_colour_manual(values = col_geo[1:2], guide = "none") +
+  scale_shape_manual(values = c("FALSE" = 16, "TRUE" = 4),
+                     labels = c("Tutte misurate", "Con valori sostituiti")) +
+  labs(title = "Bilancio fini contro grossolani",
+       subtitle = paste("Valori sotto il limite sostituiti con", format(p$fattore, decimal.mark = ","),
+                        "volte il limite"), x = NULL, y = "Bilancio")
+plots <- list(g1, g2, g3)
+
+
+
+Nel diagramma ternario il till si raccoglie vicino al lato fra sabbia e limo e i sedimenti glaciolacustri verso limo e argilla; senza ghiaia le correlazioni fra sabbia e limo e fra sabbia e argilla diventano fortemente negative. I bilanci dei due depositi non si sovrappongono, e i campioni glaciolacustri con ghiaia sostituita occupano la parte alta della loro distribuzione.
+
+
+
+INTERPRETAZIONE
+
+Nel till la correlazione fra sabbia e limo vale 0,057 nella composizione completa e −0,89 senza ghiaia. Con la ghiaia presente, la sua variabilità diluisce insieme sabbia e limo e annulla la correlazione; richiudendo senza ghiaia, sabbia e limo formano gran parte della frazione fine e la correlazione diventa fortemente negativa. La varianza di ln(sabbia/limo), 0,169, è identica nelle due chiusure, perché il rapporto fra le due parti non dipende dalle altre.
+
+Nei sedimenti glaciolacustri 27 analisi su 40 riportano la ghiaia sotto lo 0,5%. Il bilancio fra fini e grossolani vale in media 3,81 sostituendo questi valori con un decimo del limite, 3,18 con 0,65 volte il limite e 3,03 con il limite intero, e la differenza dal till passa da 4,22 a 3,45: gli intervalli al 95% delle due scelte estreme non si sovrappongono, per cui la sostituzione sposta la stima oltre la sua incertezza statistica. Senza ghiaia il bilancio confronta limo e argilla con la sola sabbia, e la differenza scende a 2,05.
+
+Nel till la sabbia vale 38,6% nel centro aritmetico e 40% nel centro geometrico; nei sedimenti glaciolacustri 8,27% e 7,83%. Il centro geometrico deriva dai log-rapporti e risente meno dei campioni con valori estremi delle parti più variabili, come la ghiaia del till.
+
+
+
+Il pacchetto compositions implementa chiusura, trasformazioni clr e ilr, bilanci e diagrammi ternari.
+
+Il pacchetto zCompositions sostituisce i valori sotto il limite con metodi moltiplicativi e con algoritmi basati sui log-rapporti.
+
+L’analisi in componenti principali dei dati trasformati con il log-rapporto centrato, rappresentata con un biplot, descrive insieme la variabilità di tutte le parti.
+
+
+
+LIMITI E CONTROLLI
+
+Interpretare le correlazioni fra proporzioni come associazioni fra quantità assolute: la chiusura le altera, e il loro valore dipende dalle parti incluse.
+
+Riassumere un gruppo con la media aritmetica delle proporzioni senza confrontarla con il centro geometrico, che deriva dai log-rapporti.
+
+Sostituire i valori sotto il limite con zero o con il limite stesso senza valutare l’effetto della scelta sui log-rapporti.

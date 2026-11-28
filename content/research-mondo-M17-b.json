@@ -1,0 +1,101 @@
+{
+  "id": "mondo-M17-b",
+  "worldId": "M17-b",
+  "module": "M17",
+  "synthetic": true,
+  "level": 3,
+  "title": "Till e depositi glaciolacustri di Proteo b",
+  "question": "In che cosa differisce la granulometria del till da quella dei depositi glaciolacustri di Proteo b, e quanto dipende il confronto dalla ghiaia sotto il limite di rivelabilità?",
+  "narrative": [
+    "Sul margine di una calotta di Proteo b si alternano depositi di till e sedimenti deposti in laghi davanti al ghiacciaio. In 85 campioni setacciatura e sedimentazione forniscono le percentuali in peso di ghiaia, sabbia, limo e argilla; nei sedimenti glaciolacustri la ghiaia scende spesso sotto lo 0,5%, la soglia sotto cui il laboratorio non la quantifica.",
+    "Il British Geological Survey descrive il till come una miscela eterogenea di argilla, sabbia, ghiaia e massi di dimensioni e forme molto variabili. Nel generatore il till contiene in media il 20% di ghiaia, con una variabilità che diluisce le altre parti, mentre i sedimenti glaciolacustri sono formati soprattutto da limo e argilla.",
+    "Le classi di tessitura si definiscono sulla terra fine, che esclude la ghiaia. L’indagine confronta le correlazioni fra percentuali con e senza ghiaia, misura l’effetto della sostituzione dei valori sotto il limite sul bilancio fra parti fini e grossolane e confronta i centri dei due tipi di deposito."
+  ],
+  "prerequisites": [
+    "M04",
+    "M17"
+  ],
+  "preparation": "Logaritmi e rapporti, media geometrica, correlazione, test t di Welch.",
+  "steps": [
+    "Confronta la correlazione fra sabbia e limo nel till con e senza ghiaia, e la varianza di ln(sabbia/limo).",
+    "Varia la frazione del limite assegnata alla ghiaia e osserva il bilancio dei depositi glaciolacustri.",
+    "Confronta il centro aritmetico e il centro geometrico della sabbia nei due depositi."
+  ],
+  "limitations": [
+    "Campione sintetico: i campioni sono indipendenti, e la granulometria reale descrive anche la distribuzione delle dimensioni dentro ogni classe.",
+    "La sostituzione con una frazione fissa del limite tratta allo stesso modo tutti i valori sotto il limite; i metodi basati su modelli dei log-rapporti stimano un valore diverso per ogni campione.",
+    "Il confronto dei bilanci usa il test t di Welch, che presuppone bilanci approssimativamente normali in ciascun gruppo.",
+    "Le correlazioni fra proporzioni sono calcolate entro un solo gruppo, perché mescolando gruppi diversi la distanza fra i loro centri domina le correlazioni."
+  ],
+  "sources": [
+    {
+      "label": "British Geological Survey · Lexicon of Named Rock Units, Till",
+      "url": "https://webapps.bgs.ac.uk/lexicon/lexicon.cfm?pub=TILL"
+    },
+    {
+      "label": "Aitchison 1982 · The statistical analysis of compositional data, Journal of the Royal Statistical Society B 44",
+      "url": "https://doi.org/10.1111/j.2517-6161.1982.tb01195.x"
+    },
+    {
+      "label": "Egozcue e Pawlowsky-Glahn 2005 · Groups of parts and their balances in compositional data analysis, Mathematical Geology 37",
+      "url": "https://doi.org/10.1007/s11004-005-7381-9"
+    }
+  ],
+  "controls": [
+    {
+      "key": "composizione",
+      "type": "select",
+      "label": "Parti analizzate",
+      "value": "completa",
+      "options": [
+        {
+          "value": "completa",
+          "label": "Composizione completa"
+        },
+        {
+          "value": "sottocomposizione",
+          "label": "Sottocomposizione senza ghiaia"
+        }
+      ]
+    },
+    {
+      "key": "centro",
+      "type": "select",
+      "label": "Centro dei gruppi",
+      "value": "aritmetico",
+      "options": [
+        {
+          "value": "aritmetico",
+          "label": "Media aritmetica delle proporzioni"
+        },
+        {
+          "value": "geometrico",
+          "label": "Medie geometriche richiuse"
+        }
+      ]
+    },
+    {
+      "key": "fattore",
+      "type": "number",
+      "label": "Frazione del limite assegnata ai valori sotto il limite",
+      "value": 0.65,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Analisi granulometriche: ogni riga è una composizione in percentuale in peso; un valore negativo indica una misura sotto il limite\n# di rivelabilità, pari al suo valore assoluto. La sottocomposizione esclude ghiaia.\nd <- observations\ntutte <- c(\"ghiaia\", \"sabbia\", \"limo\", \"argilla\")\nparti <- if (p$composizione == \"sottocomposizione\") setdiff(tutte, \"ghiaia\") else tutte\nstopifnot(all(c(\"gruppo\", tutte) %in% names(d)), !anyNA(d[tutte]), all(d[tutte] != 0),\n          all(d$gruppo %in% c(\"till\", \"glaciolacustre\")))\nchiudi <- function(cols) {\n  M <- as.matrix(d[cols])\n  M[M < 0] <- p$fattore * abs(M[M < 0])\n  M / rowSums(M)\n}\nX <- chiudi(parti)\nsotto <- rowSums(d[parti] < 0)\n\n# Associazioni entro il gruppo till: correlazioni fra percentuali nella composizione completa e nella\n# sottocomposizione, varianze dei log-rapporti, che dipendono soltanto dalle due parti confrontate.\nuno <- d$gruppo == \"till\"\nXc <- chiudi(tutte)[uno, ]\nXs <- chiudi(setdiff(tutte, \"ghiaia\"))[uno, ]\ncoppie <- combn(setdiff(tutte, \"ghiaia\"), 2)\nr_c <- apply(coppie, 2, function(k) cor(Xc[, k[1]], Xc[, k[2]]))\nr_s <- apply(coppie, 2, function(k) cor(Xs[, k[1]], Xs[, k[2]]))\nr_x <- apply(combn(parti, 2), 2, function(k) cor(X[uno, k[1]], X[uno, k[2]]))\nvlr <- function(Y) var(log(Y[, \"sabbia\"] / Y[, \"limo\"]))\n\n# Centri dei gruppi, aritmetico oppure geometrico richiuso, e bilancio fini contro grossolani: logaritmo del rapporto fra\n# le medie geometriche dei due gruppi di parti, con il fattore che lo rende una coordinata ortonormale.\ncentro <- function(Y) {\n  if (p$centro == \"aritmetico\") return(colMeans(Y))\n  g <- exp(colMeans(log(Y)))\n  g / sum(g)\n}\nC1 <- centro(X[d$gruppo == \"till\", , drop = FALSE])\nC2 <- centro(X[d$gruppo == \"glaciolacustre\", , drop = FALSE])\nnum <- intersect(c(\"limo\", \"argilla\"), parti)\nden <- intersect(c(\"ghiaia\", \"sabbia\"), parti)\nL <- log(X)\nbil <- sqrt(length(num) * length(den) / (length(num) + length(den))) *\n  (rowMeans(L[, num, drop = FALSE]) - rowMeans(L[, den, drop = FALSE]))\ntt <- t.test(bil[d$gruppo == \"glaciolacustre\"], bil[d$gruppo == \"till\"])\nmetrics <- metric(\n  \"Campioni\" = nrow(d),\n  \"Parti analizzate\" = length(parti),\n  \"Valori sotto il limite\" = sum(sotto),\n  \"Correlazioni negative fra le coppie [%]\" = f(100 * mean(r_x < 0)),\n  \"Correlazione fra sabbia e limo\" = f(cor(X[uno, \"sabbia\"], X[uno, \"limo\"]), 2),\n  \"Correlazione fra sabbia e limo nella composizione completa\" = f(cor(Xc[, \"sabbia\"], Xc[, \"limo\"]), 2),\n  \"Correlazione fra sabbia e limo nella sottocomposizione\" = f(cor(Xs[, \"sabbia\"], Xs[, \"limo\"]), 2),\n  \"Varianza di ln(sabbia/limo) nella composizione completa\" = f(vlr(Xc)),\n  \"Varianza di ln(sabbia/limo) nella sottocomposizione\" = f(vlr(Xs)),\n  \"sabbia nel centro di till [%]\" = f(100 * C1[[\"sabbia\"]]),\n  \"sabbia nel centro di glaciolacustre [%]\" = f(100 * C2[[\"sabbia\"]]),\n  \"Bilancio medio in till\" = f(mean(bil[d$gruppo == \"till\"])),\n  \"Bilancio medio in glaciolacustre\" = f(mean(bil[d$gruppo == \"glaciolacustre\"])),\n  \"Differenza di bilancio glaciolacustre meno till\" = f(tt$estimate[[1]] - tt$estimate[[2]]),\n  \"Limite inferiore al 95%\" = f(tt$conf.int[1]),\n  \"Limite superiore al 95%\" = f(tt$conf.int[2])\n)\ndata <- data.frame(campione = d$campione, gruppo = factor(d$gruppo, c(\"till\", \"glaciolacustre\")),\n                   bilancio = round(bil, 4), sotto_limite = sotto)\n\n# Diagramma ternario di Sabbia, Limo e Argilla con i centri dei gruppi; correlazioni fra le stesse coppie\n# nella composizione completa e nella sottocomposizione; bilancio per gruppo.\nternario <- function(Y) {\n  Y <- as.data.frame(Y)\n  T <- cbind(with(Y, sabbia), with(Y, limo), with(Y, argilla))\n  T <- T / rowSums(T)\n  data.frame(x = T[, 2] + T[, 3] / 2, y = T[, 3] * sqrt(3) / 2)\n}\npt <- cbind(ternario(X), gruppo = factor(d$gruppo, c(\"till\", \"glaciolacustre\")))\nct <- cbind(ternario(rbind(C1, C2)), gruppo = factor(c(\"till\", \"glaciolacustre\"), c(\"till\", \"glaciolacustre\")))\nbordo <- data.frame(x = c(0, 1, 0.5, 0), y = c(0, 0, sqrt(3) / 2, 0))\nvertici <- data.frame(x = c(-0.04, 1.04, 0.5), y = c(-0.05, -0.05, sqrt(3) / 2 + 0.05),\n                      lab = c(\"Sabbia\", \"Limo\", \"Argilla\"))\ng1 <- ggplot(pt, aes(x, y, colour = gruppo)) +\n  geom_path(data = bordo, aes(x, y), colour = \"grey50\", inherit.aes = FALSE) +\n  geom_point(alpha = 0.6, size = 1.8) +\n  geom_point(data = ct, shape = 23, size = 5, fill = \"white\", stroke = 1.5) +\n  geom_text(data = vertici, aes(x, y, label = lab), inherit.aes = FALSE, size = 5) +\n  scale_colour_manual(values = col_geo[1:2]) + coord_equal(xlim = c(-0.2, 1.2), clip = \"off\") +\n  theme(axis.text = element_blank(), axis.title = element_blank(), panel.grid.major = element_blank()) +\n  labs(title = \"Diagramma ternario\",\n       subtitle = paste(\"Rombi: centri\", if (p$centro == \"aritmetico\") \"aritmetici\" else \"geometrici\",\n                        \"dei gruppi\"))\ncop <- data.frame(coppia = rep(apply(coppie, 2, paste, collapse = \"–\"), 2), r = c(r_c, r_s),\n                  composizione = rep(c(\"Completa\", \"Senza ghiaia\"), each = ncol(coppie)))\ng2 <- ggplot(cop, aes(r, reorder(coppia, r), colour = composizione)) +\n  geom_vline(xintercept = 0, colour = \"grey60\") +\n  geom_line(aes(group = coppia), colour = \"grey70\") + geom_point(size = 2.6) +\n  scale_colour_manual(values = col_geo[1:2]) +\n  labs(title = \"Correlazioni fra percentuali\",\n       subtitle = \"Gruppo till · stesse coppie, due chiusure diverse\", x = \"Correlazione\", y = NULL)\ng3 <- ggplot(data, aes(gruppo, bilancio, colour = gruppo)) + geom_boxplot(outlier.shape = NA, width = 0.5) +\n  geom_jitter(aes(shape = sotto_limite > 0), width = 0.15, size = 2, alpha = 0.7) +\n  scale_colour_manual(values = col_geo[1:2], guide = \"none\") +\n  scale_shape_manual(values = c(\"FALSE\" = 16, \"TRUE\" = 4),\n                     labels = c(\"Tutte misurate\", \"Con valori sostituiti\")) +\n  labs(title = \"Bilancio fini contro grossolani\",\n       subtitle = paste(\"Valori sotto il limite sostituiti con\", format(p$fattore, decimal.mark = \",\"),\n                        \"volte il limite\"), x = NULL, y = \"Bilancio\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\mathcal C(\\mathbf x)=\\dfrac{\\mathbf x}{\\sum_j x_j},\\qquad \\bar{\\mathbf x}_{\\mathrm{geo}}=\\mathcal C\\!\\left(e^{\\overline{\\ln x_1}},\\dots,e^{\\overline{\\ln x_D}}\\right)\\\\ b=\\sqrt{\\dfrac{rs}{r+s}}\\,\\ln\\dfrac{\\left(\\prod_{i\\in R}x_i\\right)^{1/r}}{\\left(\\prod_{j\\in S}x_j\\right)^{1/s}},\\qquad \\operatorname{var}\\left(\\ln\\dfrac{x_i}{x_j}\\right)\\end{gathered}",
+  "formulaExplanation": "La chiusura C divide ogni composizione per la somma delle sue parti. Il centro geometrico richiude le medie geometriche delle singole parti; il centro aritmetico media direttamente le proporzioni. Il bilancio b confronta le medie geometriche di un gruppo R di r parti e di un gruppo S di s parti, e il fattore sotto radice lo rende una coordinata ortonormale. La varianza del logaritmo del rapporto fra due parti resta la stessa in ogni sottocomposizione che le contiene entrambe.",
+  "reading": "Con [[Parti analizzate]] parti su [[Campioni]] campioni, [[Valori sotto il limite]] valori sotto il limite di rivelabilità ricevono [[p.fattore]] volte il limite. Quota di coppie con correlazione negativa nel gruppo till: [[Correlazioni negative fra le coppie [%]]]%; la correlazione fra sabbia e limo vale [[Correlazione fra sabbia e limo nella composizione completa]] nella composizione completa e [[Correlazione fra sabbia e limo nella sottocomposizione]] senza ghiaia, mentre la varianza di ln(sabbia/limo) vale [[Varianza di ln(sabbia/limo) nella composizione completa]] e [[Varianza di ln(sabbia/limo) nella sottocomposizione]]. Nel centro [[p.centro]] sabbia vale [[sabbia nel centro di till [%]]]% in till e [[sabbia nel centro di glaciolacustre [%]]]% in glaciolacustre. Il bilancio fini contro grossolani vale in media [[Bilancio medio in till]] in till e [[Bilancio medio in glaciolacustre]] in glaciolacustre; la differenza, [[Differenza di bilancio glaciolacustre meno till]], ha intervallo al 95% da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]]."
+}

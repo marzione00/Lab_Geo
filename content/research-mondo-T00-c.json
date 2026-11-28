@@ -1,0 +1,122 @@
+{
+  "id": "mondo-T00-c",
+  "worldId": "T00-c",
+  "module": "T00",
+  "synthetic": true,
+  "level": 1,
+  "title": "L’energia solare di una giornata ad Aster c",
+  "question": "Con quale intervallo di registrazione l’irradianza di una giornata con nubi sparse fornisce l’energia ricevuta con un errore inferiore all’1%?",
+  "narrative": [
+    "Un piranometro misura l’irradianza solare globale, cioè la potenza ricevuta da una superficie orizzontale, in W/m². L’energia di una giornata, usata in agronomia, in climatologia e nella progettazione degli impianti fotovoltaici, è l’integrale dell’irradianza nel tempo.",
+    "La stazione meteorologica di Aster c ha registrato una giornata dalle 4 alle 20, con 201 misure a intervalli di 4,8 minuti. Tre nubi passano davanti al Sole verso le 11.12, le 13.36 e le 15.06 e riducono l’irradianza per pochi minuti.",
+    "Moltiplicando W/m² per ore si ottengono wattora per metro quadrato; il fattore 0,0036 li converte in megajoule per metro quadrato. L’indagine valuta come la breve durata delle nubi limiti l’intervallo di registrazione accettabile."
+  ],
+  "prerequisites": [
+    "T00",
+    "M01"
+  ],
+  "preparation": "Area sotto una curva, unità di misura e loro conversione, logaritmi per leggere un grafico errore-passo.",
+  "steps": [
+    "Calcola l’energia con tutte le misure e con una misura ogni 24 minuti.",
+    "Confronta l’errore delle tre regole con una misura ogni 48 minuti e spiega perché l’errore non decresce in modo regolare.",
+    "Individua nel grafico del profilo le nubi che le misure conservate non colgono."
+  ],
+  "limitations": [
+    "Giornata sintetica: l’irradianza in cielo sereno è una funzione liscia del tempo e le nubi hanno forma gaussiana; le nubi reali hanno bordi irregolari e durate molto variabili.",
+    "Il riferimento è calcolato dalle stesse misure: l’errore relativo descrive l’effetto della regola e del passo, mentre l’errore di misura resta incluso anche nel riferimento."
+  ],
+  "sources": [
+    {
+      "label": "NREL 2024 · Best practices handbook for solar resource data, quarta edizione",
+      "url": "https://nrel.gov/docs/fy24osti/88300.pdf"
+    },
+    {
+      "label": "IEA PVPS · Handbook dei dati della risorsa solare",
+      "url": "https://iea-pvps.org/key-topics/best-practices-handbook-for-the-collection-and-use-of-solar-resource-data-for-solar-energy-applications-third-edition/"
+    },
+    {
+      "label": "Sommariva · Integrazione numerica, Università di Padova",
+      "url": "https://www.math.unipd.it/~alvise/CN/TEORIA/INTEGRAZIONE_TEORIA/integrazione.pdf"
+    },
+    {
+      "label": "Wikipedia · Simpson’s rule",
+      "url": "https://en.wikipedia.org/wiki/Simpson%27s_rule"
+    }
+  ],
+  "controls": [
+    {
+      "key": "metodo",
+      "type": "select",
+      "label": "Regola di integrazione",
+      "value": "trapezi",
+      "options": [
+        {
+          "value": "trapezi",
+          "label": "Trapezi"
+        },
+        {
+          "value": "medio",
+          "label": "Punto medio su due intervalli"
+        },
+        {
+          "value": "simpson",
+          "label": "Simpson"
+        }
+      ]
+    },
+    {
+      "key": "passo",
+      "type": "select",
+      "label": "Misure conservate",
+      "value": "5",
+      "options": [
+        {
+          "value": "1",
+          "label": "Ogni misura (201 punti)"
+        },
+        {
+          "value": "2",
+          "label": "Una misura su 2 (101 punti)"
+        },
+        {
+          "value": "4",
+          "label": "Una misura su 4 (51 punti)"
+        },
+        {
+          "value": "5",
+          "label": "Una misura su 5 (41 punti)"
+        },
+        {
+          "value": "10",
+          "label": "Una misura su 10 (21 punti)"
+        },
+        {
+          "value": "20",
+          "label": "Una misura su 20 (11 punti)"
+        },
+        {
+          "value": "25",
+          "label": "Una misura su 25 (9 punti)"
+        },
+        {
+          "value": "50",
+          "label": "Una misura su 50 (5 punti)"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Profilo di l’irradianza lungo l’ora: 201 misure equispaziate.\nx <- observations$ora\ny <- observations$irradianza_Wm2\nstopifnot(length(x) == 201, all(abs(diff(diff(x))) < 1e-6 * diff(range(x))))\n\n# Tre regole di integrazione sulle misure conservate, a coppie di intervalli di ampiezza h:\n# punto medio (rettangolo largo 2h sul punto centrale), trapezi e Simpson, che le combina.\nintegra <- function(x, y, metodo) {\n  n <- length(x) - 1\n  stopifnot(n %% 2 == 0)\n  h <- diff(x)\n  i <- seq(1, n, by = 2)\n  switch(metodo,\n    medio = sum(2 * h[i] * y[i + 1]),\n    trapezi = sum(h * (y[-1] + y[-length(y)]) / 2),\n    simpson = sum(h[i] / 3 * (y[i] + 4 * y[i + 1] + y[i + 2])))\n}\npasso <- as.integer(p$passo)\nidx <- seq(1, length(x), by = passo)\nstima <- integra(x[idx], y[idx], p$metodo) * 0.0036\nriferimento <- integra(x, y, \"simpson\") * 0.0036\n\n# Errore relativo per tutti i passi e i tre metodi. L'ordine di convergenza è la pendenza della retta\n# fra log(errore) e log(passo) per il metodo scelto, stimata sui passi da quello scelto in su.\npassi <- c(1, 2, 4, 5, 10, 20, 25, 50)\nerr <- expand.grid(passo = passi, metodo = c(\"medio\", \"trapezi\", \"simpson\"), stringsAsFactors = FALSE)\nerr$errore <- mapply(function(k, m) {\n  j <- seq(1, length(x), by = k)\n  abs(integra(x[j], y[j], m) * 0.0036 - riferimento) / abs(riferimento) * 100\n}, err$passo, err$metodo)\ne1 <- err$errore[err$passo == passo & err$metodo == p$metodo]\nscelti <- err[err$metodo == p$metodo & err$passo >= passo & err$errore > 0, ]\nordine <- if (nrow(scelti) >= 3) unname(coef(lm(log10(errore) ~ log10(passo), data = scelti))[2]) else NA_real_\nmetrics <- metric(\n  \"Punti usati\" = length(idx),\n  \"Intervallo fra le misure [h]\" = f(passo * diff(x[1:2]), 3),\n  \"Energia stimata [MJ/m²]\" = f(stima, 4),\n  \"Riferimento con tutti i punti\" = f(riferimento, 4),\n  \"Errore relativo [%]\" = f(e1, 2),\n  \"Ordine di convergenza stimato\" = f(ordine, 2)\n)\ndata <- data.frame(x = x[idx], y = y[idx])\nnames(data) <- c(\"ora\", \"irradianza_Wm2\")\n\n# Profilo completo con i punti usati e la loro interpolazione; errore relativo contro il passo.\ntutti <- data.frame(x = x, y = y)\ng1 <- ggplot(tutti, aes(x = x, y = y)) +\n  geom_area(data = data.frame(x = x[idx], y = y[idx]), fill = col_geo[1], alpha = 0.18) +\n  geom_line(colour = \"grey55\") +\n  geom_point(data = data.frame(x = x[idx], y = y[idx]), colour = col_geo[2], size = 2) +\n  labs(title = \"Irradianza globale durante la giornata\", subtitle = paste(length(idx), \"punti usati, metodo:\", p$metodo),\n       x = \"Ora locale\", y = \"Irradianza [W/m²]\")\nerr$h <- err$passo * diff(x[1:2])\ng2 <- ggplot(err[err$errore > 0, ], aes(x = h, y = errore, colour = metodo)) +\n  geom_line(linewidth = 1) + geom_point(size = 2) +\n  geom_point(data = data.frame(h = passo * diff(x[1:2]), errore = e1)[e1 > 0, ], aes(x = h, y = errore),\n             inherit.aes = FALSE, shape = 21, size = 5, colour = \"black\") +\n  scale_x_log10() + scale_y_log10() + scale_colour_manual(values = col_geo[1:3]) +\n  labs(title = \"Errore relativo e passo di campionamento\",\n       subtitle = \"Riferimento: Simpson con tutte le misure; cerchio: scelta corrente\",\n       x = \"Intervallo fra le misure [h]\", y = \"Errore relativo [%]\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}T_h=\\sum_i \\tfrac{h}{2}\\,(y_i+y_{i+1}),\\qquad M_{2h}=\\sum_j 2h\\,y_{2j+1}\\\\ S_h=\\tfrac13\\,\\bigl(T_{2h}+2M_{2h}\\bigr)\\end{gathered}",
+  "formulaExplanation": "h è la distanza fra due misure conservate. I trapezi uniscono le misure con segmenti; il punto medio usa, per ogni coppia di intervalli, il rettangolo costruito sulla misura centrale; Simpson combina le due regole sulla stessa coppia di intervalli e coincide con l’integrale della parabola per tre punti. Per una funzione liscia l’errore dei trapezi e del punto medio decresce come h², quello di Simpson come h⁴.",
+  "reading": "Con la regola [[p.metodo]] e una misura conservata ogni [[p.passo]] ([[Punti usati]] punti, passo di [[Intervallo fra le misure [h]]] h) l’integrale vale [[Energia stimata [MJ/m²]]] MJ/m², contro [[Riferimento con tutti i punti]] MJ/m² con tutte le misure; errore relativo: [[Errore relativo [%]]]%. L’ordine di convergenza stimato dai passi più grossolani vale [[Ordine di convergenza stimato]]."
+}

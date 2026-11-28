@@ -1,0 +1,107 @@
+{
+  "id": "mondo-M06-e",
+  "worldId": "M06-e",
+  "module": "M06",
+  "synthetic": true,
+  "level": 3,
+  "title": "Spessore del ghiaccio marino di Dione e: trivella e induzione elettromagnetica",
+  "question": "Lo strumento a induzione elettromagnetica sottostima lo spessore del ghiaccio di Dione e rispetto ai fori di trivella, e di quanto?",
+  "narrative": [
+    "Lo spessore del ghiaccio marino si misura direttamente con fori di trivella, oppure da remoto con sonde a induzione elettromagnetica, che rilevano la distanza dall’acqua di mare conduttiva sotto il ghiaccio. Sul ghiaccio pianeggiante dell’Artico le sonde portatili hanno dato spessori entro il 5–10% di quelli dei fori; sulle creste di pressione la loro impronta ampia ne smussa lo spessore.",
+    "Su Dione e i due metodi hanno misurato lo stesso punto in 40 siti. Nel generatore la sonda legge in media il 97% dello spessore vero; nei siti su creste di pressione, uno su cinque, legge il 78%.",
+    "Le due misure dello stesso sito condividono lo spessore vero: il confronto riguarda la differenza entro ciascun sito. L’indagine verifica se la sonda sottostima lo spessore e misura la sottostima con il suo intervallo."
+  ],
+  "prerequisites": [
+    "M05",
+    "M06"
+  ],
+  "preparation": "Ipotesi nulla e alternativa, valore p, intervallo di confidenza di una differenza, idea di potenza.",
+  "steps": [
+    "Confronta i due metodi con 20 siti e il test t appaiato, con l’alternativa bilaterale e con quella direzionale.",
+    "Ripeti il confronto con il test dei ranghi e con le permutazioni dei segni.",
+    "Osserva nel grafico i siti con le differenze maggiori e stima la potenza con 10 e con 40 siti."
+  ],
+  "limitations": [
+    "Dati sintetici: errore di misura costante per la trivella e per la sonda; nelle misure reali neve e acqua interstiziale alterano la lettura della sonda.",
+    "La potenza è stimata ricampionando tutte le misure disponibili: descrive esperimenti con effetti e dispersioni simili a quelli già misurati."
+  ],
+  "sources": [
+    {
+      "label": "Haas e colleghi 1997 · Spessore del ghiaccio con induzione elettromagnetica e fori, Geophysics 62",
+      "url": "https://epic2-clone.awi.de/1140/1/Haa1997a.pdf"
+    },
+    {
+      "label": "Haas 1998 · Misure elettromagnetiche dello spessore da nave (AWI)",
+      "url": "https://epic.awi.de/id/eprint/1142"
+    },
+    {
+      "label": "R · documentazione di t.test",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html"
+    },
+    {
+      "label": "R · documentazione di wilcox.test",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "test",
+      "type": "select",
+      "label": "Test",
+      "value": "welch",
+      "options": [
+        {
+          "value": "welch",
+          "label": "t di Welch o t appaiato"
+        },
+        {
+          "value": "wilcoxon",
+          "label": "Ranghi di Wilcoxon"
+        },
+        {
+          "value": "permutazione",
+          "label": "Permutazione della differenza delle medie"
+        }
+      ]
+    },
+    {
+      "key": "alternativa",
+      "type": "select",
+      "label": "Ipotesi alternativa",
+      "value": "bilaterale",
+      "options": [
+        {
+          "value": "bilaterale",
+          "label": "Bilaterale"
+        },
+        {
+          "value": "direzionale",
+          "label": "La sonda legge meno della trivella"
+        }
+      ]
+    },
+    {
+      "key": "n",
+      "type": "number",
+      "label": "Coppie di misure",
+      "value": 20,
+      "min": 5,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le permutazioni e i campioni della stima della potenza.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Misure di spessore del ghiaccio in due gruppi, trivella e induzione; ogni sito è misurato con entrambi i metodi.\nappaiato <- TRUE\nd <- observations[order(observations$sito), ]\nA_tutte <- d$spessore_m[d$metodo == \"trivella\"]\nB_tutte <- d$spessore_m[d$metodo == \"induzione\"]\nn <- min(p$n, length(A_tutte), length(B_tutte))\nA <- A_tutte[seq_len(n)]\nB <- B_tutte[seq_len(n)]\nstopifnot(n >= 5)\ndirezione <- if (p$alternativa == \"bilaterale\") \"two.sided\" else \"less\"\ndiff_oss <- mean(B) - mean(A)\n\n# Test scelto sulla differenza induzione meno trivella. La distribuzione di permutazione scambia a caso le\n# etichette dei gruppi, oppure il segno delle differenze nelle coppie, e serve sia al test di\n# permutazione sia al grafico della distribuzione sotto l'ipotesi nulla.\nnulla <- replicate(2000, if (appaiato) mean((B - A) * sample(c(-1, 1), n, replace = TRUE)) else {\n  z <- sample(c(A, B))\n  mean(z[seq_len(n)]) - mean(z[-seq_len(n)])\n})\np_perm <- switch(direzione,\n  two.sided = (sum(abs(nulla) >= abs(diff_oss)) + 1) / 2001,\n  greater = (sum(nulla >= diff_oss) + 1) / 2001,\n  less = (sum(nulla <= diff_oss) + 1) / 2001)\nrisultato <- switch(p$test,\n  welch = { t <- t.test(B, A, paired = appaiato, alternative = direzione); c(unname(t$statistic), t$p.value) },\n  wilcoxon = { w <- wilcox.test(B, A, paired = appaiato, alternative = direzione, exact = FALSE); c(unname(w$statistic), w$p.value) },\n  permutazione = c(diff_oss, p_perm))\nic <- t.test(B, A, paired = appaiato)$conf.int\neffetto <- if (appaiato) mean(B - A) / sd(B - A) else diff_oss / sqrt((var(A) + var(B)) / 2)\n\n# Potenza: 300 nuovi campioni di n misure per gruppo, estratti con reinserimento da tutte le misure\n# disponibili, e quota di quelli in cui il test t rifiuta l'ipotesi nulla al livello 0,05.\nrifiuti <- replicate(300, {\n  i <- sample(length(A_tutte), n, replace = TRUE)\n  j <- if (appaiato) i else sample(length(B_tutte), n, replace = TRUE)\n  t.test(B_tutte[j], A_tutte[i], paired = appaiato, alternative = direzione)$p.value < 0.05\n})\nmetrics <- metric(\n  \"Coppie di misure\" = n,\n  \"Media trivella [m]\" = f(mean(A), 4),\n  \"Media induzione [m]\" = f(mean(B), 4),\n  \"Differenza delle medie [m]\" = f(diff_oss, 3),\n  \"Intervallo al 95%, limite inferiore [m]\" = f(ic[1], 3),\n  \"Intervallo al 95%, limite superiore [m]\" = f(ic[2], 3),\n  \"Statistica del test\" = f(risultato[1], 4),\n  \"Valore p\" = format(risultato[2], digits = 3),\n  \"Dimensione dell’effetto\" = f(effetto, 3),\n  \"Potenza stimata del test t\" = f(mean(rifiuti), 3)\n)\ndata <- data.frame(indice = seq_len(n), A = A, B = B)\nnames(data)[2:3] <- c(\"trivella\", \"induzione\")\n\n# Misure dei due gruppi, con le coppie unite da segmenti nel disegno appaiato, e distribuzione\n# della differenza delle medie sotto l'ipotesi nulla, con il valore osservato.\nlungo <- data.frame(gruppo = factor(rep(c(\"trivella\", \"induzione\"), each = n), levels = c(\"trivella\", \"induzione\")),\n                    valore = c(A, B), coppia = rep(seq_len(n), 2))\ng1 <- ggplot(lungo, aes(x = gruppo, y = valore)) +\n  geom_boxplot(fill = col_geo[1], alpha = 0.25, outlier.shape = NA, width = 0.5)\nif (appaiato) g1 <- g1 + geom_line(aes(group = coppia), colour = \"grey60\", alpha = 0.6)\ng1 <- g1 + geom_point(aes(colour = gruppo), size = 2, alpha = 0.8,\n                      position = if (appaiato) \"identity\" else position_jitter(width = 0.08, height = 0)) +\n  scale_colour_manual(values = col_geo[c(2, 3)], guide = \"none\") +\n  labs(title = \"Spessore misurato nei siti con i due metodi\", subtitle = paste(n, if (appaiato) \"coppie\" else \"misure per gruppo\", \"· test\", p$test),\n       x = NULL, y = \"Spessore del ghiaccio [m]\")\ng2 <- ggplot(data.frame(x = nulla), aes(x = x)) +\n  geom_histogram(bins = 40, fill = col_geo[1], alpha = 0.7) +\n  geom_vline(xintercept = diff_oss, colour = col_geo[2], linewidth = 1.2) +\n  labs(title = \"Distribuzione di permutazione\", subtitle = \"Differenza delle medie sotto l’ipotesi nulla; linea: valore osservato\",\n       x = \"Differenza induzione meno trivella [m]\", y = \"Permutazioni\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}t=\\frac{\\bar x_B-\\bar x_A}{\\sqrt{s_A^2/n_A+s_B^2/n_B}}\\\\ p_{\\mathrm{perm}}=\\frac{1+\\#\\{|\\Delta^{*}|\\ge|\\Delta_{\\mathrm{oss}}|\\}}{1+N_{\\mathrm{perm}}}\\end{gathered}",
+  "formulaExplanation": "t è la statistica di Welch per due gruppi indipendenti, con varianze s² stimate separatamente; nel disegno appaiato il test usa le differenze entro le coppie. Il valore p di permutazione conta le differenze Δ* ottenute rimescolando le etichette, o i segni delle differenze appaiate, almeno estreme quanto quella osservata; l’unità aggiunta a numeratore e denominatore evita un valore p nullo.",
+  "reading": "Con [[Coppie di misure]] coppie e il test [[p.test]] ad alternativa [[p.alternativa]], la media è [[Media trivella [m]]] m per trivella e [[Media induzione [m]]] m per induzione: differenza [[Differenza delle medie [m]]] m, con intervallo al 95% da [[Intervallo al 95%, limite inferiore [m]]] a [[Intervallo al 95%, limite superiore [m]]] m. La statistica vale [[Statistica del test]] e il valore p [[Valore p]]; la dimensione dell’effetto è [[Dimensione dell’effetto]] e la potenza stimata del test t [[Potenza stimata del test t]]."
+}

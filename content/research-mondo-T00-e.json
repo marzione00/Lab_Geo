@@ -1,0 +1,122 @@
+{
+  "id": "mondo-T00-e",
+  "worldId": "T00-e",
+  "module": "T00",
+  "synthetic": true,
+  "level": 2,
+  "title": "Il carbonio organico nel suolo di una foresta di Aster e",
+  "question": "Quanto carbonio organico contiene il primo metro di suolo, e quanto cambia la stima con prelievi ogni 2,5, 5 o 12,5 cm?",
+  "narrative": [
+    "Nei suoli forestali il carbonio organico si concentra negli orizzonti superficiali, dove si accumula e si decompone la lettiera. Lo stock in una colonna di suolo, in kg di carbonio per metro quadrato, è l’integrale lungo la profondità della densità di carbonio, prodotto della concentrazione per la densità apparente del suolo.",
+    "Il profilo di Aster e è stato campionato ogni 0,5 cm fino a 1 m, per 201 livelli. I primi 6 cm appartengono all’orizzonte organico, ricco di carbonio; più in basso la densità di carbonio decresce in modo esponenziale fino a un valore di fondo.",
+    "I protocolli di campionamento usano strati spessi diversi centimetri. L’indagine valuta l’effetto della distanza fra i prelievi sulla stima dello stock e il ruolo del limite netto fra l’orizzonte organico e il suolo minerale."
+  ],
+  "prerequisites": [
+    "T00",
+    "M01"
+  ],
+  "preparation": "Area sotto una curva, unità di misura e loro conversione, logaritmi per leggere un grafico errore-passo.",
+  "steps": [
+    "Calcola lo stock con tutti i livelli e con un prelievo ogni 2,5 cm.",
+    "Confronta le tre regole con prelievi ogni 2,5 e ogni 5 cm.",
+    "Osserva nel profilo dove cadono i prelievi conservati rispetto al limite dell’orizzonte organico."
+  ],
+  "limitations": [
+    "Profilo sintetico con un limite dell’orizzonte organico largo circa un centimetro; nei suoli reali pietre e radici rendono la densità di carbonio irregolare anche fra livelli vicini.",
+    "Il riferimento è calcolato dalle stesse misure: l’errore relativo descrive l’effetto della regola e del passo, mentre l’errore di misura resta incluso anche nel riferimento."
+  ],
+  "sources": [
+    {
+      "label": "FAO 2020 · GSOC MRV Protocol, carbonio organico del suolo",
+      "url": "https://www.fao.org/fileadmin/user_upload/GSP/MRV/GSP_MRV_Protocol_A4_EN_002.pdf"
+    },
+    {
+      "label": "Metodo di calcolo e profondità di campionamento degli stock di carbonio (PMC)",
+      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10811869/"
+    },
+    {
+      "label": "Sommariva · Integrazione numerica, Università di Padova",
+      "url": "https://www.math.unipd.it/~alvise/CN/TEORIA/INTEGRAZIONE_TEORIA/integrazione.pdf"
+    },
+    {
+      "label": "Wikipedia · Simpson’s rule",
+      "url": "https://en.wikipedia.org/wiki/Simpson%27s_rule"
+    }
+  ],
+  "controls": [
+    {
+      "key": "metodo",
+      "type": "select",
+      "label": "Regola di integrazione",
+      "value": "trapezi",
+      "options": [
+        {
+          "value": "trapezi",
+          "label": "Trapezi"
+        },
+        {
+          "value": "medio",
+          "label": "Punto medio su due intervalli"
+        },
+        {
+          "value": "simpson",
+          "label": "Simpson"
+        }
+      ]
+    },
+    {
+      "key": "passo",
+      "type": "select",
+      "label": "Misure conservate",
+      "value": "5",
+      "options": [
+        {
+          "value": "1",
+          "label": "Ogni misura (201 punti)"
+        },
+        {
+          "value": "2",
+          "label": "Una misura su 2 (101 punti)"
+        },
+        {
+          "value": "4",
+          "label": "Una misura su 4 (51 punti)"
+        },
+        {
+          "value": "5",
+          "label": "Una misura su 5 (41 punti)"
+        },
+        {
+          "value": "10",
+          "label": "Una misura su 10 (21 punti)"
+        },
+        {
+          "value": "20",
+          "label": "Una misura su 20 (11 punti)"
+        },
+        {
+          "value": "25",
+          "label": "Una misura su 25 (9 punti)"
+        },
+        {
+          "value": "50",
+          "label": "Una misura su 50 (5 punti)"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Profilo di la densità di carbonio organico lungo la profondità: 201 misure equispaziate.\nx <- observations$profondita_cm\ny <- observations$carbonio_kgm3\nstopifnot(length(x) == 201, all(abs(diff(diff(x))) < 1e-6 * diff(range(x))))\n\n# Tre regole di integrazione sulle misure conservate, a coppie di intervalli di ampiezza h:\n# punto medio (rettangolo largo 2h sul punto centrale), trapezi e Simpson, che le combina.\nintegra <- function(x, y, metodo) {\n  n <- length(x) - 1\n  stopifnot(n %% 2 == 0)\n  h <- diff(x)\n  i <- seq(1, n, by = 2)\n  switch(metodo,\n    medio = sum(2 * h[i] * y[i + 1]),\n    trapezi = sum(h * (y[-1] + y[-length(y)]) / 2),\n    simpson = sum(h[i] / 3 * (y[i] + 4 * y[i + 1] + y[i + 2])))\n}\npasso <- as.integer(p$passo)\nidx <- seq(1, length(x), by = passo)\nstima <- integra(x[idx], y[idx], p$metodo) * 0.01\nriferimento <- integra(x, y, \"simpson\") * 0.01\n\n# Errore relativo per tutti i passi e i tre metodi. L'ordine di convergenza è la pendenza della retta\n# fra log(errore) e log(passo) per il metodo scelto, stimata sui passi da quello scelto in su.\npassi <- c(1, 2, 4, 5, 10, 20, 25, 50)\nerr <- expand.grid(passo = passi, metodo = c(\"medio\", \"trapezi\", \"simpson\"), stringsAsFactors = FALSE)\nerr$errore <- mapply(function(k, m) {\n  j <- seq(1, length(x), by = k)\n  abs(integra(x[j], y[j], m) * 0.01 - riferimento) / abs(riferimento) * 100\n}, err$passo, err$metodo)\ne1 <- err$errore[err$passo == passo & err$metodo == p$metodo]\nscelti <- err[err$metodo == p$metodo & err$passo >= passo & err$errore > 0, ]\nordine <- if (nrow(scelti) >= 3) unname(coef(lm(log10(errore) ~ log10(passo), data = scelti))[2]) else NA_real_\nmetrics <- metric(\n  \"Punti usati\" = length(idx),\n  \"Distanza fra i prelievi [cm]\" = f(passo * diff(x[1:2]), 3),\n  \"Stock stimato [kg/m²]\" = f(stima, 4),\n  \"Riferimento con tutti i punti\" = f(riferimento, 4),\n  \"Errore relativo [%]\" = f(e1, 2),\n  \"Ordine di convergenza stimato\" = f(ordine, 2)\n)\ndata <- data.frame(x = x[idx], y = y[idx])\nnames(data) <- c(\"profondita_cm\", \"carbonio_kgm3\")\n\n# Profilo completo con i punti usati e la loro interpolazione; errore relativo contro il passo.\ntutti <- data.frame(x = x, y = y)\ng1 <- ggplot(tutti, aes(x = x, y = y)) +\n  geom_area(data = data.frame(x = x[idx], y = y[idx]), fill = col_geo[1], alpha = 0.18) +\n  geom_line(colour = \"grey55\") +\n  geom_point(data = data.frame(x = x[idx], y = y[idx]), colour = col_geo[2], size = 2) +\n  labs(title = \"Densità di carbonio organico lungo il profilo\", subtitle = paste(length(idx), \"punti usati, metodo:\", p$metodo),\n       x = \"Profondità [cm]\", y = \"Carbonio organico [kg/m³]\")\nerr$h <- err$passo * diff(x[1:2])\ng2 <- ggplot(err[err$errore > 0, ], aes(x = h, y = errore, colour = metodo)) +\n  geom_line(linewidth = 1) + geom_point(size = 2) +\n  geom_point(data = data.frame(h = passo * diff(x[1:2]), errore = e1)[e1 > 0, ], aes(x = h, y = errore),\n             inherit.aes = FALSE, shape = 21, size = 5, colour = \"black\") +\n  scale_x_log10() + scale_y_log10() + scale_colour_manual(values = col_geo[1:3]) +\n  labs(title = \"Errore relativo e passo di campionamento\",\n       subtitle = \"Riferimento: Simpson con tutte le misure; cerchio: scelta corrente\",\n       x = \"Distanza fra i prelievi [cm]\", y = \"Errore relativo [%]\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}T_h=\\sum_i \\tfrac{h}{2}\\,(y_i+y_{i+1}),\\qquad M_{2h}=\\sum_j 2h\\,y_{2j+1}\\\\ S_h=\\tfrac13\\,\\bigl(T_{2h}+2M_{2h}\\bigr)\\end{gathered}",
+  "formulaExplanation": "h è la distanza fra due misure conservate. I trapezi uniscono le misure con segmenti; il punto medio usa, per ogni coppia di intervalli, il rettangolo costruito sulla misura centrale; Simpson combina le due regole sulla stessa coppia di intervalli e coincide con l’integrale della parabola per tre punti. Per una funzione liscia l’errore dei trapezi e del punto medio decresce come h², quello di Simpson come h⁴.",
+  "reading": "Con la regola [[p.metodo]] e una misura conservata ogni [[p.passo]] ([[Punti usati]] punti, passo di [[Distanza fra i prelievi [cm]]] cm) l’integrale vale [[Stock stimato [kg/m²]]] kg/m², contro [[Riferimento con tutti i punti]] kg/m² con tutte le misure; errore relativo: [[Errore relativo [%]]]%. L’ordine di convergenza stimato dai passi più grossolani vale [[Ordine di convergenza stimato]]."
+}

@@ -1,0 +1,132 @@
+{
+  "id": "mondo-M09-d",
+  "worldId": "M09-d",
+  "module": "M09",
+  "synthetic": true,
+  "level": 4,
+  "title": "Il sollevamento dell’altopiano di Nivalis d misurato da una stazione GNSS",
+  "question": "Di quanti millimetri all’anno si solleva l’altopiano di Nivalis d, e con quale incertezza, se a metà della serie la stazione ha cambiato antenna?",
+  "narrative": [
+    "Sull’altopiano centrale di Nivalis d una stazione GNSS registra la quota del suolo. Sulla Terra le reti GNSS misurano sollevamenti di pochi millimetri all’anno: secondo la sintesi di P. Sternai e colleghi, nelle Alpi nord-occidentali e centrali il sollevamento raggiunge fra 2 e 2,5 mm all’anno.",
+    "La serie sintetica riporta la quota media di 52 intervalli per anno dal 2014 al 2025. Nel generatore il suolo si solleva di 1,8 mm all’anno, un ciclo annuale di 3,5 mm di ampiezza segue le variazioni stagionali di temperatura e di carico, e il rumore unisce una parte bianca a una parte AR(1) con coefficiente 0,75 da una settimana alla successiva. Il registro della stazione documenta la sostituzione dell’antenna alla fine di maggio 2019, che abbassa di 7 mm la quota misurata.",
+    "D. Dong e colleghi attribuirono circa il 40% della potenza delle variazioni verticali annuali delle stazioni GPS alla ridistribuzione stagionale delle masse superficiali, e discussero fra gli altri contributi l’espansione termica della roccia. J. Gazeaux e colleghi, con l’esperimento DOGEx, mostrarono che gli offset non corretti distorcono le velocità e somigliano a una passeggiata aleatoria."
+  ],
+  "prerequisites": [
+    "M07",
+    "M09"
+  ],
+  "preparation": "Serie temporali e frequenza, regressione lineare, funzione di autocorrelazione, errore standard di un coefficiente.",
+  "steps": [
+    "Stima la pendenza senza e con il termine del salto e confronta l’autocorrelazione dei residui.",
+    "Applica la correzione per l’autocorrelazione e confronta l’intervallo al 95% con quello ottenuto supponendo residui indipendenti.",
+    "Analizza soltanto gli anni successivi al cambio d’antenna e confronta l’errore standard."
+  ],
+  "limitations": [
+    "Serie sintetica: il rumore delle serie GNSS reali è descritto meglio da una combinazione di rumore bianco e rumore flicker, la cui memoria decade più lentamente di quella di un processo AR(1).",
+    "La correzione basata sul solo ritardo 1 presuppone residui AR(1); con una memoria più lunga la numerosità efficace va stimata dall’intera funzione di autocorrelazione o da un modello dei residui.",
+    "Un evento entra nel modello quando una fonte indipendente lo documenta; cercarlo nei dati e stimarlo poi con gli stessi dati rende ottimistica l’incertezza."
+  ],
+  "sources": [
+    {
+      "label": "Sternai e colleghi 2019 · Il sollevamento attuale delle Alpi",
+      "url": "https://boa.unimib.it/bitstream/10281/229017/2/Sternai%20et%20al.%2c%202019.pdf"
+    },
+    {
+      "label": "Dong e colleghi 2002 · Variazioni stagionali apparenti nelle posizioni GPS",
+      "url": "https://doi.org/10.1029/2001JB000573"
+    },
+    {
+      "label": "Gazeaux e colleghi 2013 · Detecting offsets in GPS time series",
+      "url": "https://doi.org/10.1002/jgrb.50152"
+    },
+    {
+      "label": "Mao, Harrison e Dixon 1999 · Noise in GPS coordinate time series",
+      "url": "https://doi.org/10.1029/1998JB900033"
+    },
+    {
+      "label": "R · documentazione di stl",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/stl.html"
+    },
+    {
+      "label": "R · documentazione di acf",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/acf.html"
+    },
+    {
+      "label": "Santer e colleghi 2000 · Significatività delle tendenze, JGR 105",
+      "url": "https://doi.org/10.1029/1999JD901105"
+    }
+  ],
+  "controls": [
+    {
+      "key": "stagione",
+      "type": "select",
+      "label": "Stagione nella scomposizione STL",
+      "value": "periodica",
+      "options": [
+        {
+          "value": "periodica",
+          "label": "Periodica: lo stesso ciclo in ogni anno"
+        },
+        {
+          "value": "variabile",
+          "label": "Variabile: finestra di 7 anni"
+        }
+      ]
+    },
+    {
+      "key": "evento",
+      "type": "select",
+      "label": "Evento documentato",
+      "value": "escluso",
+      "options": [
+        {
+          "value": "escluso",
+          "label": "Escluso dal modello"
+        },
+        {
+          "value": "incluso",
+          "label": "Salto per il cambio d’antenna del 2019"
+        }
+      ]
+    },
+    {
+      "key": "correzione",
+      "type": "select",
+      "label": "Errore standard della pendenza",
+      "value": "nessuna",
+      "options": [
+        {
+          "value": "nessuna",
+          "label": "Residui supposti indipendenti"
+        },
+        {
+          "value": "ar1",
+          "label": "Correzione per l’autocorrelazione al ritardo 1"
+        }
+      ]
+    },
+    {
+      "key": "anno_iniziale",
+      "type": "number",
+      "label": "Primo anno analizzato",
+      "value": 2014,
+      "min": 2014,
+      "max": 2020,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Quota della stazione GNSS: 52 valori per anno a intervalli regolari, con il tempo in anni decimali.\n# L'analisi inizia dall'anno scelto e prosegue fino all'ultima osservazione.\nd <- data.frame(data = observations$data, t = observations$anno_decimale, y = observations$valore)\nstopifnot(!anyNA(d$y), all(diff(d$t) > 0))\nd <- d[d$t >= p$anno_iniziale - 1e-6, ]\nserie <- ts(d$y, start = c(floor(d$t[1]), round((d$t[1] %% 1) * 52) + 1), frequency = 52)\n\n# Scomposizione STL: la stagione periodica ripete lo stesso ciclo in ogni anno, quella variabile\n# (finestra di 7 anni) può cambiare forma e ampiezza da un anno all'altro.\nscomp <- stl(serie, s.window = if (p$stagione == \"periodica\") \"periodic\" else 7)\ncomp <- as.data.frame(scomp$time.series)\nd$destag <- d$y - comp$seasonal\n\n# Retta della serie destagionalizzata; con il controllo attivo si aggiunge il termine dell'evento\n# documentato, un gradino di livello dalla sostituzione dell’antenna, a fine maggio 2019, purché l'evento cada almeno un anno dentro il periodo analizzato.\nd$evento <- as.numeric(d$t >= 2019.4)\nstima_evento <- p$evento == \"incluso\" && 2019.4 > min(d$t) + 1 && 2019.4 < max(d$t) - 1\nmodello <- if (stima_evento) lm(destag ~ t + evento, data = d) else lm(destag ~ t, data = d)\ns <- summary(modello)$coefficients\nd$stima <- fitted(modello)\nres <- residuals(modello)\n\n# Autocorrelazione dei residui al ritardo 1 e numerosità efficace n (1 - r1) / (1 + r1): con residui\n# dipendenti l'errore standard della pendenza cresce e i gradi di libertà diminuiscono. Il minimo k + 2\n# lascia almeno due gradi di libertà al quantile di Student.\nr1 <- acf(res, lag.max = 1, plot = FALSE)$acf[2]\nn <- nrow(d)\nk <- length(coef(modello))\nn_eff <- if (p$correzione == \"ar1\") max(n * (1 - max(r1, 0)) / (1 + max(r1, 0)), k + 2) else n\nse <- s[\"t\", 2] * sqrt((n - k) / (n_eff - k))\nq <- qt(0.975, n_eff - k)\nampiezza <- function(x) diff(range(x)) / 2\nmetrics <- metric(\n  \"Osservazioni\" = n,\n  \"Pendenza [mm/anno]\" = f(s[\"t\", 1]),\n  \"Errore standard della pendenza\" = f(se, 2),\n  \"Limite inferiore al 95%\" = f(s[\"t\", 1] - q * se),\n  \"Limite superiore al 95%\" = f(s[\"t\", 1] + q * se),\n  \"Salto del 2019 [mm]\" = if (stima_evento) f(s[\"evento\", 1]) else \"non stimato\",\n  \"Autocorrelazione dei residui al ritardo 1\" = f(r1, 2),\n  \"Numerosità efficace\" = round(n_eff),\n  \"Ampiezza stagionale del primo anno [mm]\" = f(ampiezza(comp$seasonal[1:52])),\n  \"Ampiezza stagionale dell’ultimo anno [mm]\" = f(ampiezza(tail(comp$seasonal, 52)))\n)\ndata <- data.frame(data = d$data, t = d$t, valore = d$y, trend = round(comp$trend, 3),\n                   stagione = round(comp$seasonal, 3), destagionalizzata = round(d$destag, 3),\n                   residuo = round(res, 3))\n\n# Serie con il trend STL e la retta stimata; componenti della scomposizione; autocorrelazione dei\n# residui della retta fino a due anni di ritardo.\ng1 <- ggplot(d, aes(t)) +\n  geom_line(aes(y = y, colour = \"Osservazioni\"), linewidth = 0.4, alpha = 0.7) +\n  geom_line(aes(y = comp$trend, colour = \"Trend STL\"), linewidth = 1) +\n  geom_line(aes(y = stima, colour = \"Retta stimata\"), linewidth = 1, linetype = \"22\") +\n  geom_vline(xintercept = 2019.4, colour = \"grey40\", linetype = \"dotted\") +\n  annotate(\"label\", x = 2019.4, y = max(d$y), label = \"Nuova antenna\", size = 3.8,\n           label.size = 0, fill = \"#F5F6F3\", hjust = 0.5, vjust = 1) +\n  coord_cartesian(xlim = range(d$t)) +\n  scale_colour_manual(values = c(\"Osservazioni\" = \"grey55\", \"Trend STL\" = col_geo[1],\n                                 \"Retta stimata\" = col_geo[2])) +\n  labs(title = \"Quota della stazione GNSS\",\n       subtitle = paste(\"Dal\", p$anno_iniziale, \"· stagione\", p$stagione, \"· evento\",\n                        if (stima_evento) \"stimato\" else \"non stimato\"),\n       x = \"Anno\", y = \"Quota relativa [mm]\")\nlunga <- data.frame(t = rep(d$t, 3), valore = c(comp$trend, comp$seasonal, comp$remainder),\n                    componente = factor(rep(c(\"Trend\", \"Stagione\", \"Resto\"), each = n),\n                                        levels = c(\"Trend\", \"Stagione\", \"Resto\")))\ng2 <- ggplot(lunga, aes(t, valore)) + geom_line(colour = col_geo[1], linewidth = 0.5) +\n  facet_wrap(~componente, ncol = 1, scales = \"free_y\") +\n  labs(title = \"Componenti della scomposizione STL\", subtitle = paste(\"Stagione\", p$stagione),\n       x = \"Anno\", y = \"mm\")\na <- acf(res, lag.max = 2 * 52, plot = FALSE)\nac <- data.frame(lag = as.vector(a$lag)[-1], r = as.vector(a$acf)[-1])\ng3 <- ggplot(ac, aes(lag, r)) + geom_hline(yintercept = 0, colour = \"grey50\") +\n  geom_hline(yintercept = c(-1, 1) * 1.96 / sqrt(n), colour = col_geo[2], linetype = \"dashed\") +\n  geom_segment(aes(xend = lag, yend = 0), colour = col_geo[1], linewidth = 0.8) +\n  labs(title = \"Autocorrelazione dei residui della retta\", subtitle = \"Linee tratteggiate: ±1,96/√n\",\n       x = \"Ritardo [settimane]\", y = \"Autocorrelazione\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}y_t-\\hat s_t=\\beta_0+\\beta_1 t+\\delta\\,e_t+\\varepsilon_t\\\\ n_{\\mathrm{eff}}=n\\,\\dfrac{1-r_1}{1+r_1},\\qquad \\mathrm{SE}^{*}=\\mathrm{SE}\\,\\sqrt{\\dfrac{n-k}{n_{\\mathrm{eff}}-k}}\\end{gathered}",
+  "formulaExplanation": "La serie, privata della stagione ŝ_t stimata dalla scomposizione STL, viene descritta da una retta nel tempo con un termine e_t per l’evento documentato. Se i residui hanno autocorrelazione r₁ al ritardo 1, le n osservazioni portano l’informazione di circa n_eff valori indipendenti: n_eff sostituisce n nella varianza dei residui, l’errore standard della pendenza cresce del fattore indicato e i gradi di libertà diventano n_eff − k, con k coefficienti stimati.",
+  "reading": "Dal [[p.anno_iniziale]] la serie conta [[Osservazioni]] valori. Con la stagione [[p.stagione]] e l’evento [[p.evento]] la pendenza vale [[Pendenza [mm/anno]]] mm/anno, con errore standard [[Errore standard della pendenza]] e intervallo al 95% da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]]; salto del 2019 in millimetri: [[Salto del 2019 [mm]]]. I residui hanno autocorrelazione [[Autocorrelazione dei residui al ritardo 1]] al ritardo 1, e la numerosità usata per l’incertezza è [[Numerosità efficace]]."
+}

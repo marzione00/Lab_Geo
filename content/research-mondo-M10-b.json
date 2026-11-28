@@ -1,0 +1,124 @@
+{
+  "id": "mondo-M10-b",
+  "worldId": "M10-b",
+  "module": "M10",
+  "synthetic": true,
+  "level": 5,
+  "title": "Prevedere il biossido di zolfo sopra le nubi di Cobalto b",
+  "question": "Come continuerà il calo del biossido di zolfo sopra le nubi di Cobalto b nei due anni successivi, e quale scala evita previsioni prive di senso fisico?",
+  "narrative": [
+    "L’atmosfera acida di Cobalto b contiene biossido di zolfo, che sopra le nubi viene distrutto dalla luce solare e deve essere rifornito dal basso. Su Venere lo spettrometro della sonda Pioneer Venus registrò fra il 1978 e il 1986 un calo del biossido di zolfo alla sommità delle nubi da circa 100 a circa 10 ppb, interpretato come declino dopo un’iniezione dagli strati profondi, forse vulcanica.",
+    "Venus Express osservò un calo di un ordine di grandezza anche fra il 2007 e il 2012, ed E. Marcq e colleghi conclusero che le iniezioni di biossido di zolfo sopra le nubi si ripetono su scale di decenni. Il campione sintetico riporta le medie mensili su Cobalto b dal 2010 al 2021: nel generatore la concentrazione diminuisce di un fattore 10 ogni 9 anni circa, con anomalie AR(1) di coefficiente 0,7 nei logaritmi e senza alcun ciclo stagionale.",
+    "La domanda riguarda i 24 mesi successivi alla fine della serie di stima. Una tendenza al ribasso prolungata in linea retta può portare a concentrazioni negative; la stessa tendenza descritta nei logaritmi corrisponde a un calo di una frazione costante ogni mese."
+  ],
+  "prerequisites": [
+    "M09",
+    "M10"
+  ],
+  "preparation": "Serie temporali mensili, differenze e stagionalità, modelli AR e ARIMA, errore medio assoluto.",
+  "steps": [
+    "Confronta la deriva nei valori originali e nei logaritmi.",
+    "Verifica se le previsioni centrali e le bande restano positive.",
+    "Confronta il modello ARIMA con tendenza nelle due scale e con l’ultimo valore."
+  ],
+  "limitations": [
+    "Serie sintetica: il calo è regolare per tutto il periodo, mentre una nuova iniezione interromperebbe la tendenza senza preavviso nei dati.",
+    "Una sola origine di previsione fornisce un solo campione di errori: per confrontare i metodi con più sicurezza la verifica va ripetuta da più origini, con una finestra crescente.",
+    "Le bande dei metodi semplici presuppongono errori normali con varianza stimata sui dati di stima; con i logaritmi la previsione riportata è la mediana, e la media risulta più alta."
+  ],
+  "sources": [
+    {
+      "label": "Esposito e colleghi 1988 · Sulfur dioxide at the Venus cloud tops, 1978-1986",
+      "url": "https://doi.org/10.1029/88JD01651"
+    },
+    {
+      "label": "Marcq e colleghi 2013 · Variazioni del biossido di zolfo sopra le nubi di Venere",
+      "url": "https://doi.org/10.1038/ngeo1650"
+    },
+    {
+      "label": "Hyndman e Athanasopoulos · Forecasting: principles and practice, 3ª edizione",
+      "url": "https://otexts.com/fpp3/"
+    },
+    {
+      "label": "R · documentazione di arima",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.html"
+    },
+    {
+      "label": "R · documentazione di HoltWinters",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/HoltWinters.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "metodo",
+      "type": "select",
+      "label": "Metodo di previsione",
+      "value": "deriva",
+      "options": [
+        {
+          "value": "climatologia",
+          "label": "Climatologia: media dello stesso mese negli anni di stima"
+        },
+        {
+          "value": "ultimo",
+          "label": "Ultimo valore osservato"
+        },
+        {
+          "value": "stagionale",
+          "label": "Stesso mese dell’ultimo anno"
+        },
+        {
+          "value": "deriva",
+          "label": "Deriva: ultimo valore più la variazione media"
+        },
+        {
+          "value": "holtwinters",
+          "label": "Holt-Winters con stagione additiva"
+        },
+        {
+          "value": "arima",
+          "label": "ARIMA(1,0,0) con tendenza lineare"
+        }
+      ]
+    },
+    {
+      "key": "trasformazione",
+      "type": "select",
+      "label": "Scala della stima",
+      "value": "nessuna",
+      "options": [
+        {
+          "value": "nessuna",
+          "label": "Valori originali"
+        },
+        {
+          "value": "log",
+          "label": "Logaritmi, con ritorno alla scala originale"
+        }
+      ]
+    },
+    {
+      "key": "orizzonte",
+      "type": "number",
+      "label": "Mesi tenuti da parte per la verifica",
+      "value": 24,
+      "min": 12,
+      "max": 36,
+      "step": 12
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Biossido di zolfo sopra le nubi: valori mensili. Le ultime p$orizzonte osservazioni restano da parte come verifica e\n# nessun metodo le vede durante la stima.\ny <- observations$valore\nstopifnot(!anyNA(y), p$trasformazione == \"nessuna\" || all(y > 0))\nh <- p$orizzonte\nn <- length(y) - h\ntr <- ts(y[1:n], start = c(observations$anno[1], observations$mese[1]), frequency = 12)\nverifica <- y[(n + 1):(n + h)]\nz <- if (p$trasformazione == \"log\") log(tr) else tr\ntorna <- if (p$trasformazione == \"log\") exp else identity\n\n# Ogni metodo restituisce la previsione centrale e la sua deviazione standard per i passi 1, ..., h,\n# nella scala della stima. I quattro riferimenti usano le formule della varianza degli errori dei\n# metodi semplici; Holt-Winters e ARIMA ricavano le bande dal modello stimato.\npassi <- seq_len(h)\nmese <- cycle(z)\nprevedi <- function(metodo) {\n  T <- length(z)\n  switch(metodo,\n    climatologia = { media <- tapply(z, mese, mean); r <- z - media[mese]\n      list(f = media[(n + passi - 1) %% 12 + 1], s = rep(sd(r) * sqrt(1 + 12 / T), h)) },\n    ultimo = list(f = rep(z[T], h), s = sd(diff(z)) * sqrt(passi)),\n    stagionale = list(f = z[T - 12 + (passi - 1) %% 12 + 1],\n                      s = sd(diff(z, lag = 12)) * sqrt((passi - 1) %/% 12 + 1)),\n    deriva = { b <- (z[T] - z[1]) / (T - 1)\n      list(f = z[T] + b * passi, s = sd(diff(z) - b) * sqrt(passi * (1 + passi / (T - 1)))) },\n    holtwinters = { pr <- predict(HoltWinters(z), h, prediction.interval = TRUE, level = 0.95)\n      list(f = as.numeric(pr[, \"fit\"]), s = as.numeric(pr[, \"upr\"] - pr[, \"fit\"]) / qnorm(0.975)) },\n    arima = { tendenza <- TRUE\n      fit <- arima(z, order = c(1, 0, 0), seasonal = list(order = c(0, 0, 0), period = 12),\n                   xreg = if (tendenza) seq_len(T))\n      pr <- predict(fit, h, newxreg = if (tendenza) T + passi)\n      list(f = as.numeric(pr$pred), s = as.numeric(pr$se)) })\n}\n\n# Errori sull'insieme di verifica, nella scala originale: il metodo scelto in dettaglio, tutti i metodi\n# per il confronto. Con i logaritmi la previsione riportata è la mediana, exp della previsione centrale.\nmetodi <- c(\"climatologia\", \"ultimo\", \"stagionale\", \"deriva\", \"holtwinters\", \"arima\")\ntutti <- lapply(setNames(metodi, metodi), prevedi)\nmae <- sapply(tutti, function(m) mean(abs(torna(m$f) - verifica)))\nscelto <- tutti[[p$metodo]]\nprev <- torna(scelto$f)\nbasso <- torna(scelto$f - qnorm(0.975) * scelto$s)\nalto <- torna(scelto$f + qnorm(0.975) * scelto$s)\nerrore <- prev - verifica\nmetrics <- metric(\n  \"Mesi di stima\" = n,\n  \"MAE [ppb]\" = f(mae[[p$metodo]]),\n  \"RMSE [ppb]\" = f(sqrt(mean(errore^2))),\n  \"MAE dei primi 3 mesi [ppb]\" = f(mean(abs(errore[1:3]))),\n  \"Rapporto con il MAE dell’ultimo valore\" = f(mae[[p$metodo]] / mae[[\"ultimo\"]]),\n  \"Copertura dell’intervallo al 95% [%]\" = f(100 * mean(verifica >= basso & verifica <= alto)),\n  \"Previsione centrale più bassa [ppb]\" = f(min(prev)),\n  \"Limite inferiore più basso [ppb]\" = f(min(basso)),\n  \"Metodo con il MAE minimo\" = names(which.min(mae))\n)\ndata <- data.frame(anno = observations$anno[(n + 1):(n + h)], mese = observations$mese[(n + 1):(n + h)],\n                   osservato = verifica, previsto = signif(prev, 4), basso = signif(basso, 4),\n                   alto = signif(alto, 4))\n\n# Ultimi anni della serie con la previsione e l'intervallo al 95%; MAE di tutti i metodi; errore\n# assoluto per passo di previsione del metodo scelto e del riferimento.\ntempo <- observations$anno + (observations$mese - 0.5) / 12\nvista <- max(1, n - 72):(n + h)\nstoria <- data.frame(t = tempo[vista], y = y[vista])\nfut <- data.frame(t = tempo[(n + 1):(n + h)], prev = prev, basso = basso, alto = alto)\ng1 <- ggplot() +\n  geom_ribbon(data = fut, aes(t, ymin = basso, ymax = alto), fill = col_geo[2], alpha = 0.18) +\n  geom_line(data = storia, aes(t, y), colour = \"grey35\", linewidth = 0.6) +\n  geom_line(data = fut, aes(t, prev), colour = col_geo[2], linewidth = 1) +\n  geom_vline(xintercept = tempo[n] + 1 / 24, linetype = \"dashed\", colour = \"grey45\") +\n  labs(title = \"Biossido di zolfo sopra le nubi\",\n       subtitle = paste(\"Metodo:\", p$metodo, \"· banda al 95% · trasformazione:\", p$trasformazione),\n       x = \"Anno\", y = \"SO₂ [ppb]\")\nconfronto <- data.frame(metodo = factor(metodi, levels = metodi[order(mae)]), mae = mae,\n                        scelto = ifelse(metodi == p$metodo, \"Metodo scelto\", \"Altri metodi\"))\ng2 <- ggplot(confronto, aes(mae, metodo, fill = scelto)) + geom_col(width = 0.65) +\n  scale_fill_manual(values = c(\"Metodo scelto\" = col_geo[2], \"Altri metodi\" = col_geo[1])) +\n  labs(title = \"Errore medio assoluto dei sei metodi\", subtitle = paste(\"Verifica sugli ultimi\", h, \"mesi\"),\n       x = \"MAE [ppb]\", y = NULL)\nconfrontati <- unique(c(p$metodo, \"ultimo\"))\npasso <- do.call(rbind, lapply(confrontati, function(m)\n  data.frame(passo = passi, errore = abs(torna(tutti[[m]]$f) - verifica), metodo = m)))\ng3 <- ggplot(passo, aes(passo, errore, colour = metodo)) + geom_line(linewidth = 0.9) + geom_point(size = 1.8) +\n  scale_colour_manual(values = setNames(col_geo[c(2, 1)][seq_along(confrontati)], confrontati)) +\n  labs(title = \"Errore assoluto per passo di previsione\", subtitle = \"Metodo scelto e riferimento\",\n       x = \"Passo [mesi]\", y = \"Errore assoluto [ppb]\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\mathrm{MAE}=\\dfrac1h\\sum_{k=1}^{h}\\left|y_{n+k}-\\hat y_{n+k\\mid n}\\right|\\\\ \\hat y^{\\,\\mathrm{deriva}}_{n+k\\mid n}=y_n+k\\,\\dfrac{y_n-y_1}{n-1},\\qquad \\hat y_{n+k\\mid n}\\pm1{,}96\\,\\hat\\sigma_k\\end{gathered}",
+  "formulaExplanation": "Ogni metodo produce, all’origine n, le previsioni ŷ per i passi da 1 a h; l’errore medio assoluto le confronta con i valori osservati che il calcolo non ha usato. La deriva prolunga la variazione media fra il primo e l’ultimo valore. La banda al 95% usa la deviazione standard σ̂_k dell’errore al passo k, che per i metodi semplici cresce con l’orizzonte secondo formule note e per Holt-Winters e ARIMA deriva dal modello stimato.",
+  "reading": "Con il metodo [[p.metodo]] e la trasformazione [[p.trasformazione]], stimato su [[Mesi di stima]] mesi e verificato sui [[p.orizzonte]] successivi, l’errore medio assoluto vale [[MAE [ppb]]] ppb, pari a [[Rapporto con il MAE dell’ultimo valore]] volte quello dell’ultimo valore; nei primi tre mesi vale [[MAE dei primi 3 mesi [ppb]]] ppb. Valori osservati entro l’intervallo al 95%: [[Copertura dell’intervallo al 95% [%]]]%; il limite inferiore dell’intervallo scende fino a [[Limite inferiore più basso [ppb]]] ppb. Fra i sei metodi il MAE minimo spetta a [[Metodo con il MAE minimo]]."
+}

@@ -1,0 +1,106 @@
+{
+  "id": "mondo-M19-e",
+  "worldId": "M19-e",
+  "module": "M19",
+  "synthetic": true,
+  "level": 3,
+  "title": "I massi di una morena di Eone e e la sua età di esposizione",
+  "question": "Quando si è formata la morena frontale di Eone e, se alcuni massi hanno ereditato nuclidi da esposizioni precedenti e altri sono emersi dal sedimento dopo la deposizione?",
+  "narrative": [
+    "Sulla cresta di una morena frontale di Eone e sono stati campionati 12 massi per datarne l’esposizione con il berillio-10. Ogni età ha un errore standard analitico fra il 3 e il 4%.",
+    "P. J. Applegate e colleghi hanno modellato due processi che disperdono le età dei massi di una morena: la degradazione del versante, che porta in superficie massi prima sepolti e produce età troppo giovani, e l’eredità, cioè l’arrivo di massi con nuclidi accumulati in esposizioni precedenti, che produce età troppo antiche. Nel generatore la morena ha 15,0 ka, due massi sono più antichi di 3 e di 6 ka e tre più giovani di 1,5, 2,5 e 4 ka.",
+    "L’indagine confronta la media pesata di tutti i massi con quella ottenuta dopo l’esclusione iterativa, valuta l’effetto di un’incertezza sistematica sul tasso di produzione e discute quale età attribuire alla morena."
+  ],
+  "prerequisites": [
+    "M05",
+    "M19"
+  ],
+  "preparation": "Media pesata, propagazione delle incertezze, distribuzione chi quadrato, quantili di Student.",
+  "steps": [
+    "Leggi MSWD e dispersione in eccesso con tutti i massi.",
+    "Attiva l’esclusione iterativa e confronta la media con i 15,0 ka del generatore.",
+    "Aggiungi un’incertezza sistematica del 5% e confronta la semiampiezza."
+  ],
+  "limitations": [
+    "Campione sintetico: le età reali dipendono anche da erosione della superficie, copertura nevosa e scelta del modello di produzione, qui assenti.",
+    "L’esclusione iterativa è simmetrica e puramente statistica: un processo geologico che sposta le età in una sola direzione richiede un criterio indipendente, come la morfologia dei cristalli o la posizione dei campioni.",
+    "Le incertezze analitiche sono trattate come indipendenti; una parte comune a tutte le analisi, come la taratura, va sommata a parte come incertezza sistematica.",
+    "La media pesata presuppone una sola età vera; con popolazioni di età diverse il risultato cade fra di esse e può non rappresentarne nessuna."
+  ],
+  "sources": [
+    {
+      "label": "Applegate e colleghi 2012 · Improved moraine age interpretations through explicit matching of geomorphic process models to cosmogenic nuclide measurements, Quaternary Research",
+      "url": "https://pure.psu.edu/en/publications/improved-moraine-age-interpretations-through-explicit-matching-of/"
+    },
+    {
+      "label": "Wendt e Carl 1991 · The statistical distribution of the mean squared weighted deviation, Chemical Geology 86",
+      "url": "https://doi.org/10.1016/0168-9622(91)90010-T"
+    }
+  ],
+  "controls": [
+    {
+      "key": "esclusione",
+      "type": "select",
+      "label": "Analisi anomale",
+      "value": "nessuna",
+      "options": [
+        {
+          "value": "nessuna",
+          "label": "Nessuna esclusione"
+        },
+        {
+          "value": "iterativa",
+          "label": "Esclusione iterativa oltre la soglia"
+        }
+      ]
+    },
+    {
+      "key": "soglia",
+      "type": "number",
+      "label": "Soglia dello scarto normalizzato",
+      "value": 2.5,
+      "min": 1.5,
+      "max": 4,
+      "step": 0.5
+    },
+    {
+      "key": "incertezza",
+      "type": "select",
+      "label": "Incertezza della media",
+      "value": "interna",
+      "options": [
+        {
+          "value": "interna",
+          "label": "Interna, dalle incertezze analitiche"
+        },
+        {
+          "value": "esterna",
+          "label": "Esterna, scalata con la radice dell’MSWD"
+        }
+      ]
+    },
+    {
+      "key": "sistematica",
+      "type": "number",
+      "label": "Incertezza sistematica a 1σ [%]",
+      "value": 0,
+      "min": 0,
+      "max": 10,
+      "step": 0.1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Età di esposizione al berillio-10 dei massi di una morena: ogni riga è un'analisi con età ed errore standard analitico (1σ) in ka.\nd <- observations\nstopifnot(all(c(\"analisi\", \"eta\", \"sigma\") %in% names(d)), !anyNA(d$eta), all(d$sigma > 0), nrow(d) >= 4)\n\n# Media pesata con pesi 1/σ², errore standard interno e MSWD; esclusione iterativa facoltativa\n# dell'analisi con lo scarto normalizzato più grande finché tutti gli scarti restano sotto la soglia.\npesata <- function(x, s) {\n  w <- 1 / s^2\n  m <- sum(w * x) / sum(w)\n  list(m = m, se = sqrt(1 / sum(w)), mswd = sum(w * (x - m)^2) / (length(x) - 1))\n}\nusa <- rep(TRUE, nrow(d))\nif (p$esclusione == \"iterativa\") repeat {\n  r <- pesata(d$eta[usa], d$sigma[usa])\n  z <- abs(d$eta - r$m) / d$sigma\n  z[!usa] <- 0\n  if (max(z) <= p$soglia || sum(usa) <= 4) break\n  usa[which.max(z)] <- FALSE\n}\nr <- pesata(d$eta[usa], d$sigma[usa])\ngl <- sum(usa) - 1\n\n# Incertezza al 95%: interna con il quantile normale, oppure esterna, moltiplicata per la radice dell'MSWD\n# quando supera 1 e con il quantile di Student; la parte sistematica si somma in quadratura.\nesterna <- p$incertezza == \"esterna\" && r$mswd > 1\nsemi_analitica <- if (esterna) qt(0.975, gl) * r$se * sqrt(r$mswd) else qnorm(0.975) * r$se\nsemi <- sqrt(semi_analitica^2 + (qnorm(0.975) * p$sistematica / 100 * r$m)^2)\neccesso <- if (r$mswd <= 1) 0 else uniroot(function(t) pesata(d$eta[usa], sqrt(d$sigma[usa]^2 + t^2))$mswd - 1,\n                                         c(0, 10 * sd(d$eta[usa]) + max(d$sigma)))$root\nmetrics <- metric(\n  \"Analisi\" = nrow(d),\n  \"Analisi usate\" = sum(usa),\n  \"Analisi escluse\" = sum(!usa),\n  \"Media pesata [ka]\" = f(r$m, 5),\n  \"Errore standard interno [ka]\" = f(r$se, 3),\n  \"Semiampiezza al 95% [ka]\" = f(semi, 3),\n  \"MSWD\" = f(r$mswd),\n  \"Limite superiore accettabile dell’MSWD\" = f(1 + 2 * sqrt(2 / gl)),\n  \"p del test chi quadrato\" = if (pchisq(r$mswd * gl, gl, lower.tail = FALSE) < 0.001) \"< 0.001\" else\n    f(pchisq(r$mswd * gl, gl, lower.tail = FALSE), 2),\n  \"Dispersione in eccesso [ka]\" = f(eccesso, 3),\n  \"Media aritmetica [ka]\" = f(mean(d$eta[usa]), 5),\n  \"Mediana [ka]\" = f(median(d$eta[usa]), 5)\n)\ndata <- data.frame(d, usata = usa, scarto_normalizzato = round((d$eta - r$m) / d$sigma, 3))\n\n# Età ordinate con barre a 2σ e fascia della media; densità come somma di curve normali; grafico radiale\n# semplificato, con lo scarto normalizzato in funzione della precisione 1/σ.\no <- order(d$eta)\npt <- data.frame(rango = seq_along(o), eta = d$eta[o], sigma = d$sigma[o],\n                 stato = ifelse(usa[o], \"Usata\", \"Esclusa\"))\ng1 <- ggplot(pt, aes(rango, eta, colour = stato)) +\n  annotate(\"rect\", xmin = -Inf, xmax = Inf, ymin = r$m - semi, ymax = r$m + semi, fill = col_geo[1],\n           alpha = 0.15) +\n  geom_hline(yintercept = r$m, colour = col_geo[1]) +\n  geom_errorbar(aes(ymin = eta - 2 * sigma, ymax = eta + 2 * sigma), width = 0) + geom_point(size = 2) +\n  scale_colour_manual(values = c(\"Usata\" = \"#122D3B\", \"Esclusa\" = col_geo[2])) +\n  labs(title = \"Età ordinate\", subtitle = \"Barre: ±2σ · fascia: media pesata con semiampiezza al 95%\",\n       x = \"Rango\", y = \"Età [ka]\")\ngriglia <- seq(min(d$eta - 3 * d$sigma), max(d$eta + 3 * d$sigma), length.out = 400)\ndens <- function(sel) sapply(griglia, function(t) mean(dnorm(t, d$eta[sel], d$sigma[sel])))\ndd <- data.frame(eta = rep(griglia, 2), densita = c(dens(rep(TRUE, nrow(d))), dens(usa)),\n                 insieme = rep(c(\"Tutte le analisi\", \"Analisi usate\"), each = length(griglia)))\ng2 <- ggplot(dd, aes(eta, densita, colour = insieme)) + geom_line(linewidth = 1) +\n  geom_vline(xintercept = r$m, linetype = \"dashed\", colour = \"grey40\") +\n  scale_colour_manual(values = c(\"Tutte le analisi\" = col_geo[2], \"Analisi usate\" = \"#122D3B\")) +\n  labs(title = \"Densità delle età\", subtitle = \"Somma di curve normali · tratteggio: media pesata\",\n       x = \"Età [ka]\", y = \"Densità\")\nradiale <- data.frame(prec = 1 / d$sigma, z = (d$eta - r$m) / d$sigma, stato = ifelse(usa, \"Usata\", \"Esclusa\"))\ng3 <- ggplot(radiale, aes(prec, z, colour = stato)) +\n  annotate(\"rect\", xmin = -Inf, xmax = Inf, ymin = -2, ymax = 2, fill = \"grey80\", alpha = 0.3) +\n  geom_hline(yintercept = 0, colour = \"grey50\") + geom_point(size = 2.2) +\n  scale_colour_manual(values = c(\"Usata\" = \"#122D3B\", \"Esclusa\" = col_geo[2])) +\n  labs(title = \"Scarti normalizzati\", subtitle = \"Fascia: ±2 · ascissa: precisione dell’analisi\",\n       x = \"Precisione 1/σ [1/ka]\", y = \"(età − media pesata) / σ\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\bar t=\\dfrac{\\sum_i t_i/\\sigma_i^2}{\\sum_i 1/\\sigma_i^2},\\qquad \\sigma_{\\bar t}=\\left(\\sum_i \\dfrac{1}{\\sigma_i^2}\\right)^{-1/2},\\qquad \\mathrm{MSWD}=\\dfrac{1}{n-1}\\sum_i\\dfrac{(t_i-\\bar t)^2}{\\sigma_i^2}\\\\ \\mathrm{MSWD}\\le 1+2\\sqrt{\\dfrac{2}{n-1}},\\qquad z_i=\\dfrac{t_i-\\bar t}{\\sigma_i}\\end{gathered}",
+  "formulaExplanation": "La media pesata dà a ogni analisi un peso inversamente proporzionale alla varianza analitica, e il suo errore standard interno deriva soltanto dalle incertezze dichiarate. L’MSWD confronta la dispersione osservata con quella attesa: vale in media 1 se le analisi misurano la stessa età con le incertezze indicate, e secondo I. Wendt e C. Carl valori oltre 1 + 2√(2/(n − 1)) hanno probabilità inferiore al 5% sotto questa ipotesi. Lo scarto normalizzato z misura la distanza di un’analisi dalla media in unità della sua incertezza.",
+  "reading": "Con [[Analisi usate]] analisi su [[Analisi]] ([[Analisi escluse]] escluse) la media pesata vale [[Media pesata [ka]]] ka, con errore standard interno [[Errore standard interno [ka]]] ka e semiampiezza al 95% di [[Semiampiezza al 95% [ka]]] ka con incertezza [[p.incertezza]]; componente sistematica: [[p.sistematica]]%. L’MSWD vale [[MSWD]], contro un limite superiore accettabile di [[Limite superiore accettabile dell’MSWD]]; p del test chi quadrato: [[p del test chi quadrato]]; dispersione in eccesso: [[Dispersione in eccesso [ka]]] ka. Media aritmetica e mediana delle analisi usate valgono [[Media aritmetica [ka]]] e [[Mediana [ka]]] ka."
+}

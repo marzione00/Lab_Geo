@@ -1,0 +1,125 @@
+{
+  "id": "mondo-M16-f",
+  "worldId": "M16-f",
+  "module": "M16",
+  "synthetic": true,
+  "level": 3,
+  "title": "Rocce alterate da fluidi idrotermali nel deserto di Talos f",
+  "question": "Gli indici spettrali permettono di riconoscere le rocce alterate da fluidi idrotermali in aree nuove del deserto di Talos f, e quanto pesa la scala delle variabili nel metodo dei vicini?",
+  "narrative": [
+    "Nel deserto di Talos f un rilievo di terreno ha classificato 280 affioramenti come alterati o inalterati da fluidi idrotermali. Per ciascuno si dispone di due indici spettrali, rapporti fra bande con valori vicini a 1, e della quota in metri.",
+    "Sulla Terra lo strumento ASTER registra tre bande fra 0,52 e 0,86 µm e sei bande fra 1,60 e 2,43 µm, scelte soprattutto per riconoscere minerali; L. C. Rowan e colleghi le hanno usate per cartografare le zone di alterazione idrotermale del distretto di Cuprite, in Nevada.",
+    "Nel generatore la probabilità di alterazione dipende dai due indici e da un campo latente, mentre la quota non ha alcun ruolo. Gli indici variano di pochi centesimi, la quota di centinaia di metri: senza standardizzazione le distanze del metodo dei vicini dipendono quasi soltanto dalla quota."
+  ],
+  "prerequisites": [
+    "M07",
+    "M16"
+  ],
+  "preparation": "Regressione logistica, distanze euclidee, alberi di classificazione, matrice di confusione, validazione incrociata.",
+  "steps": [
+    "Confronta i 15 vicini con variabili standardizzate e in unità originali, con validazione casuale.",
+    "Ripeti il confronto con validazione spaziale.",
+    "Verifica che regressione logistica e albero diano gli stessi risultati nelle due scale."
+  ],
+  "limitations": [
+    "Campione sintetico: gli indici spettrali reali risentono di copertura detritica, vernice del deserto e correzione atmosferica, qui assenti.",
+    "I blocchi sono quadrati fissi: se la dipendenza spaziale dei dati si estende oltre il lato di un blocco, una parte di essa collega ancora siti di stima e di verifica.",
+    "La validazione incrociata valuta il modello entro l’area campionata; la trasferibilità a regioni con condizioni diverse richiede dati indipendenti.",
+    "Le probabilità dei k vicini e degli alberi sono frazioni di pochi siti e possono risultare mal calibrate."
+  ],
+  "sources": [
+    {
+      "label": "Rowan e colleghi 2003 · Mapping hydrothermally altered rocks at Cuprite, Nevada, using ASTER, Economic Geology 98",
+      "url": "https://www.usgs.gov/publications/mapping-hydrothermally-altered-rocks-cuprite-nevada-using-advanced-spaceborne-thermal"
+    },
+    {
+      "label": "Roberts e colleghi 2017 · Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure, Ecography 40",
+      "url": "https://doi.org/10.1111/ecog.02881"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Modello",
+      "value": "logistica",
+      "options": [
+        {
+          "value": "logistica",
+          "label": "Regressione logistica"
+        },
+        {
+          "value": "knn1",
+          "label": "k vicini, k = 1"
+        },
+        {
+          "value": "knn15",
+          "label": "k vicini, k = 15"
+        },
+        {
+          "value": "albero2",
+          "label": "Albero di profondità 2"
+        },
+        {
+          "value": "albero4",
+          "label": "Albero di profondità 4"
+        }
+      ]
+    },
+    {
+      "key": "validazione",
+      "type": "select",
+      "label": "Gruppi della validazione incrociata",
+      "value": "casuale",
+      "options": [
+        {
+          "value": "casuale",
+          "label": "Gruppi casuali"
+        },
+        {
+          "value": "spaziale",
+          "label": "Blocchi spaziali"
+        }
+      ]
+    },
+    {
+      "key": "scala",
+      "type": "select",
+      "label": "Scala delle variabili",
+      "value": "standard",
+      "options": [
+        {
+          "value": "standard",
+          "label": "Standardizzate sui dati di stima"
+        },
+        {
+          "value": "originali",
+          "label": "Unità originali"
+        }
+      ]
+    },
+    {
+      "key": "soglia",
+      "type": "number",
+      "label": "Soglia di probabilità per la classe alterata",
+      "value": 0.5,
+      "min": 0.05,
+      "max": 0.95,
+      "step": 0.05
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina la ripartizione dei siti nei gruppi casuali della validazione.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Affioramenti classificati sul terreno: coordinate in km, blocco spaziale, classe osservata e variabili esplicative.\n# La classe positiva è alterata; ogni blocco forma un gruppo della validazione spaziale.\nd <- observations\nv <- c(\"indice_argille\", \"indice_ferro\", \"quota_m\")\nstopifnot(all(c(\"x_km\", \"y_km\", \"blocco\", \"classe\", v) %in% names(d)),\n          all(d$classe %in% c(\"inalterata\", \"alterata\")), !anyNA(d[v]))\ny <- as.integer(d$classe == \"alterata\")\nX <- as.matrix(d[v])\nnb <- length(unique(d$blocco))\n\n# Modelli: regressione logistica, k vicini più prossimi e albero di classificazione (cart_fit, helper del\n# laboratorio). Media e deviazione standard per la standardizzazione vengono dal solo insieme di stima.\nadatta <- function(Xs, ys, Xt) {\n  if (p$scala == \"standard\") {\n    m <- colMeans(Xs)\n    s <- apply(Xs, 2, sd)\n    Xs <- scale(Xs, m, s)\n    Xt <- scale(Xt, m, s)\n  }\n  if (p$modello == \"logistica\") {\n    b <- glm.fit(cbind(1, Xs), ys, family = binomial())$coefficients\n    return(plogis(drop(cbind(1, Xt) %*% b)))\n  }\n  if (startsWith(p$modello, \"knn\")) {\n    k <- as.integer(sub(\"knn\", \"\", p$modello))\n    D <- outer(rowSums(Xt^2), rowSums(Xs^2), \"+\") - 2 * Xt %*% t(Xs)\n    return(apply(D, 1, function(r) mean(ys[order(r)[seq_len(k)]])))\n  }\n  cart_predict(cart_fit(Xs, ys, depth = as.integer(sub(\"albero\", \"\", p$modello)), minleaf = 5), Xt)\n}\n\n# Validazione incrociata con gruppi casuali e con i blocchi spaziali, lo stesso numero di gruppi; stima sul\n# campione intero. Le metriche a soglia usano p$soglia; AUC e punteggio di Brier usano le probabilità.\nvalida <- function(gruppi) {\n  prob <- numeric(length(y))\n  for (g in unique(gruppi)) {\n    t <- gruppi == g\n    prob[t] <- adatta(X[!t, , drop = FALSE], y[!t], X[t, , drop = FALSE])\n  }\n  prob\n}\ncasuale <- sample(rep(seq_len(nb), length.out = nrow(d)))\nP <- list(stima = adatta(X, y, X), casuale = valida(casuale), spaziale = valida(d$blocco))\nprob <- P[[p$validazione]]\nbilanciata <- function(pr) 100 * (mean(pr[y == 1] >= p$soglia) + mean(pr[y == 0] < p$soglia)) / 2\nauc <- function(pr) (sum(rank(pr)[y == 1]) - sum(y) * (sum(y) + 1) / 2) / (sum(y) * sum(1 - y))\nclasse <- prob >= p$soglia\nmetrics <- metric(\n  \"Siti\" = nrow(d),\n  \"Prevalenza di alterata [%]\" = f(100 * mean(y)),\n  \"Gruppi di validazione\" = nb,\n  \"Accuratezza [%]\" = f(100 * mean(classe == (y == 1))),\n  \"Accuratezza bilanciata [%]\" = f(bilanciata(prob)),\n  \"Sensibilità [%]\" = f(100 * mean(classe[y == 1])),\n  \"Specificità [%]\" = f(100 * mean(!classe[y == 0])),\n  \"AUC\" = f(auc(prob)),\n  \"Punteggio di Brier\" = f(mean((prob - y)^2)),\n  \"Accuratezza bilanciata sul campione di stima [%]\" = f(bilanciata(P$stima)),\n  \"Accuratezza bilanciata con validazione casuale [%]\" = f(bilanciata(P$casuale)),\n  \"Accuratezza bilanciata con validazione spaziale [%]\" = f(bilanciata(P$spaziale)),\n  \"AUC con validazione casuale\" = f(auc(P$casuale)),\n  \"AUC con validazione spaziale\" = f(auc(P$spaziale))\n)\ndata <- data.frame(d[c(\"sito\", \"x_km\", \"y_km\", \"blocco\", \"classe\")], probabilita = round(prob, 4),\n                   esito = ifelse(classe == (y == 1), \"Corretto\", \"Errato\"))\n\n# Mappa degli esiti nella validazione scelta con i numeri dei blocchi; curve ROC sul campione di stima e\n# nelle due validazioni; probabilità previste per le due classi con la soglia.\ncentri <- aggregate(cbind(x_km, y_km) ~ blocco, data = d, FUN = mean)\ng1 <- ggplot(data, aes(x_km, y_km)) +\n  geom_text(data = centri, aes(label = blocco), colour = \"grey75\", size = 9, fontface = \"bold\") +\n  geom_point(aes(colour = esito, shape = classe), size = 2.2) +\n  scale_colour_manual(values = c(\"Corretto\" = col_geo[1], \"Errato\" = col_geo[2])) + coord_equal() +\n  labs(title = \"Esiti della classificazione\",\n       subtitle = paste(\"Validazione\", p$validazione, \"· numeri: blocchi\"), x = \"Est [km]\", y = \"Nord [km]\")\nroc <- do.call(rbind, lapply(names(P), function(nm) {\n  s <- sort(unique(c(-Inf, P[[nm]], Inf)), decreasing = TRUE)\n  data.frame(curva = nm, fpr = sapply(s, function(t) mean(P[[nm]][y == 0] >= t)),\n             tpr = sapply(s, function(t) mean(P[[nm]][y == 1] >= t)))\n}))\nroc$curva <- factor(roc$curva, c(\"stima\", \"casuale\", \"spaziale\"),\n                    c(\"Campione di stima\", \"Validazione casuale\", \"Validazione spaziale\"))\ng2 <- ggplot(roc, aes(fpr, tpr, colour = curva)) + geom_abline(colour = \"grey70\") + geom_path(linewidth = 1) +\n  scale_colour_manual(values = c(\"#122D3B\", col_geo[1], col_geo[2])) + coord_equal() +\n  labs(title = \"Curve ROC\", subtitle = paste(\"Modello\", p$modello), x = \"Falsi positivi [frazione]\",\n       y = \"Veri positivi [frazione]\")\ng3 <- ggplot(data, aes(probabilita, fill = classe)) +\n  geom_histogram(breaks = seq(0, 1, 0.05), position = \"identity\", alpha = 0.55, colour = NA) +\n  geom_vline(xintercept = p$soglia, linetype = \"dashed\", colour = \"grey40\") +\n  scale_fill_manual(values = setNames(col_geo[1:2], c(\"inalterata\", \"alterata\"))) +\n  labs(title = \"Probabilità previste\", subtitle = paste(\"Validazione\", p$validazione, \"· tratteggio: soglia\"),\n       x = \"Probabilità di alterata\", y = \"Siti\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\hat p(\\mathbf x)=\\dfrac{1}{1+e^{-(\\beta_0+\\boldsymbol\\beta^{\\top}\\mathbf x)}},\\qquad \\hat p_k(\\mathbf x)=\\dfrac{1}{k}\\sum_{i\\in N_k(\\mathbf x)}y_i\\\\ \\mathrm{AB}=\\dfrac{1}{2}\\left(\\dfrac{VP}{VP+FN}+\\dfrac{VN}{VN+FP}\\right),\\qquad \\mathrm{AUC}=P\\!\\left(\\hat p_{+}>\\hat p_{-}\\right)\\end{gathered}",
+  "formulaExplanation": "La regressione logistica stima la probabilità della classe positiva con la funzione logistica di una combinazione lineare delle variabili; il metodo dei k vicini usa la frazione di positivi fra i k siti di stima più vicini nello spazio delle variabili, N_k(x); l’albero divide lo spazio con soglie sulle singole variabili. L’accuratezza bilanciata AB media sensibilità e specificità alla soglia scelta, con VP, FN, VN e FP veri positivi, falsi negativi, veri negativi e falsi positivi. L’AUC è la probabilità che un sito positivo riceva una probabilità prevista più alta di un sito negativo, e prescinde dalla soglia.",
+  "reading": "Con il modello [[p.modello]], la validazione [[p.validazione]] su [[Gruppi di validazione]] gruppi e la soglia [[p.soglia]], l’accuratezza vale [[Accuratezza [%]]]% e l’accuratezza bilanciata [[Accuratezza bilanciata [%]]]%, con sensibilità [[Sensibilità [%]]]% e specificità [[Specificità [%]]]%; prevalenza di alterata: [[Prevalenza di alterata [%]]]%. L’AUC vale [[AUC]] e il punteggio di Brier [[Punteggio di Brier]]. L’accuratezza bilanciata vale [[Accuratezza bilanciata sul campione di stima [%]]]% sul campione di stima, [[Accuratezza bilanciata con validazione casuale [%]]]% con gruppi casuali e [[Accuratezza bilanciata con validazione spaziale [%]]]% con blocchi spaziali; l’AUC vale [[AUC con validazione casuale]] con gruppi casuali e [[AUC con validazione spaziale]] con blocchi spaziali."
+}

@@ -1,0 +1,117 @@
+{
+  "id": "mondo-M07-d",
+  "worldId": "M07-d",
+  "module": "M07",
+  "synthetic": true,
+  "level": 5,
+  "title": "Altezza e diametro dei piccoli vulcani a scudo di Cassini d",
+  "question": "Gli scudi vulcanici di Cassini d sono geometricamente simili a tutte le scale, oppure gli edifici più larghi sono relativamente più bassi?",
+  "narrative": [
+    "Le nubi acide di Cassini d nascondono la superficie alla luce visibile. Il radar ad apertura sintetica e l’altimetro radar ne ricostruiscono la forma, come fece la sonda Magellan per Venere, le cui pianure sono punteggiate da migliaia di piccoli vulcani a scudo.",
+    "Il campione sintetico contiene 60 scudi con diametro fra 1 e 20 km e altezza ricavata dall’altimetria. Nel generatore l’altezza cresce con il diametro elevato a 0,9, per cui gli edifici più larghi hanno in media fianchi un poco meno ripidi.",
+    "La regressione nel piano dei logaritmi stima l’esponente e l’altezza attesa di uno scudo largo 15 km. Un esponente pari a 1 indicherebbe edifici geometricamente simili, con lo stesso rapporto fra altezza e diametro a ogni scala."
+  ],
+  "prerequisites": [
+    "M05",
+    "M07"
+  ],
+  "preparation": "Logaritmi in base 10, regressione lineare ai minimi quadrati, residui e intervalli di previsione.",
+  "steps": [
+    "Stima l’esponente nel piano dei logaritmi e verifica se l’intervallo di due errori standard comprende 1.",
+    "Confronta la previsione per un diametro di 15 km nelle due scale.",
+    "Esamina gli scudi segnalati dalla distanza di Cook e la loro posizione nel grafico."
+  ],
+  "limitations": [
+    "Catalogo sintetico: le altezze sono prive degli errori dell’altimetro, che per gli edifici piccoli possono essere confrontabili con l’altezza stessa.",
+    "La distanza di Cook indica quanto una coppia sposta la retta; la sua esclusione richiede una ragione fisica documentata.",
+    "L’intervallo di previsione presuppone residui indipendenti, con varianza costante nella scala della regressione."
+  ],
+  "sources": [
+    {
+      "label": "NASA NTRS · Piccoli coni vulcanici di Venere per dimensione e quota",
+      "url": "https://ntrs.nasa.gov/citations/19940016258"
+    },
+    {
+      "label": "NASA NTRS · Morfometria e volumi dei grandi vulcani di Venere",
+      "url": "https://ntrs.nasa.gov/api/citations/19940030925/downloads/19940030925.pdf"
+    },
+    {
+      "label": "R · documentazione di lm",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html"
+    },
+    {
+      "label": "R · distanza di Cook e misure di influenza",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html"
+    },
+    {
+      "label": "Duan 1983 · Smearing estimate, JASA 78",
+      "url": "https://doi.org/10.2307/2288126"
+    }
+  ],
+  "controls": [
+    {
+      "key": "scala",
+      "type": "select",
+      "label": "Scala della regressione",
+      "value": "logaritmica",
+      "options": [
+        {
+          "value": "logaritmica",
+          "label": "Logaritmica in entrambi gli assi"
+        },
+        {
+          "value": "lineare",
+          "label": "Lineare nelle unità originali"
+        }
+      ]
+    },
+    {
+      "key": "influenti",
+      "type": "select",
+      "label": "Osservazioni influenti",
+      "value": "incluse",
+      "options": [
+        {
+          "value": "incluse",
+          "label": "Incluse nella stima"
+        },
+        {
+          "value": "escluse",
+          "label": "Escluse se la distanza di Cook supera 4/n"
+        }
+      ]
+    },
+    {
+      "key": "xmax",
+      "type": "number",
+      "label": "Diametro massimo incluso [km]",
+      "value": 20,
+      "min": 5,
+      "max": 20,
+      "step": 0.5
+    },
+    {
+      "key": "x0",
+      "type": "number",
+      "label": "Diametro della previsione [km]",
+      "value": 15,
+      "min": 1,
+      "max": 20,
+      "step": 0.5
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Coppie il diametro e l’altezza dello scudo: entrambe positive e distribuite su più ordini di grandezza;\n# si conservano le osservazioni fino al valore massimo scelto del diametro.\nd <- data.frame(x = observations$diametro_km, y = observations$altezza_m)\nstopifnot(all(d$x > 0), all(d$y > 0))\nd <- d[d$x <= p$xmax, ]\nstopifnot(nrow(d) >= 10)\nlogscala <- p$scala == \"logaritmica\"\nd$X <- if (logscala) log10(d$x) else d$x\nd$Y <- if (logscala) log10(d$y) else d$y\n\n# Minimi quadrati su tutte le coppie; la distanza di Cook misura quanto ciascuna osservazione\n# sposta la retta, e la soglia 4/n segnala quelle influenti.\nfit_tutte <- lm(Y ~ X, data = d)\nd$cook <- cooks.distance(fit_tutte)\nd$influente <- d$cook > 4 / nrow(d)\nusate <- if (p$influenti == \"escluse\") d[!d$influente, ] else d\nfit <- lm(Y ~ X, data = usate)\ns <- summary(fit)$coefficients\n\n# Previsione con intervallo al 95% nel valore scelto. Nel piano dei logaritmi la retta stima la\n# mediana: il fattore di Duan, media di 10 elevato ai residui, la riporta alla media.\nnuovo <- data.frame(X = if (logscala) log10(p$x0) else p$x0)\npr <- predict(fit, nuovo, interval = \"prediction\", level = 0.95)\nduan <- if (logscala) mean(10^residuals(fit)) else 1\nif (logscala) pr <- 10^pr\nmetrics <- metric(\n  \"Osservazioni usate\" = nrow(usate),\n  \"Pendenza\" = f(s[2, 1]),\n  \"Errore standard della pendenza\" = f(s[2, 2], 2),\n  \"R quadro\" = f(summary(fit)$r.squared),\n  \"Osservazioni influenti\" = sum(d$influente),\n  \"Altezza prevista [m]\" = f(pr[1]),\n  \"Limite inferiore al 95%\" = f(pr[2]),\n  \"Limite superiore al 95%\" = f(pr[3]),\n  \"Fattore di Duan\" = f(duan),\n  \"Estrapolazione\" = if (p$x0 > max(d$x) || p$x0 < min(d$x)) \"sì\" else \"no\"\n)\ndata <- data.frame(d[, c(\"x\", \"y\")], cook = round(d$cook, 4), influente = d$influente)\nnames(data)[1:2] <- c(\"diametro_km\", \"altezza_m\")\n\n# Dati, retta stimata e banda di previsione nelle unità originali; residui contro valori stimati.\ngriglia <- data.frame(X = seq(min(d$X), max(d$X), length.out = 200))\nbanda <- as.data.frame(predict(fit, griglia, interval = \"prediction\", level = 0.95))\nbanda$x <- if (logscala) 10^griglia$X else griglia$X\nif (logscala) banda[, c(\"fit\", \"lwr\", \"upr\")] <- 10^banda[, c(\"fit\", \"lwr\", \"upr\")]\nd$stato <- ifelse(d$influente, \"Influente (Cook > 4/n)\", \"Regolare\")\ng1 <- ggplot(d, aes(x = x, y = y)) +\n  geom_ribbon(data = banda, aes(x = x, ymin = lwr, ymax = upr), inherit.aes = FALSE,\n              fill = col_geo[1], alpha = 0.15) +\n  geom_line(data = banda, aes(x = x, y = fit), colour = col_geo[2], linewidth = 1) +\n  geom_point(aes(colour = stato), size = 2.4, alpha = 0.85) +\n  scale_colour_manual(values = c(\"Influente (Cook > 4/n)\" = col_geo[2], \"Regolare\" = col_geo[1])) +\n  labs(title = \"Altezza e diametro degli scudi vulcanici\", subtitle = paste(\"Scala\", p$scala, \"· banda: previsione al 95%\"),\n       x = \"Diametro alla base [km]\", y = \"Altezza [m]\")\nif (logscala) g1 <- g1 + scale_x_log10() + scale_y_log10()\nusate$stimato <- fitted(fit)\nusate$residuo <- residuals(fit)\ng2 <- ggplot(usate, aes(x = stimato, y = residuo)) +\n  geom_hline(yintercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2.2, alpha = 0.85) +\n  labs(title = \"Residui del modello\", subtitle = if (logscala) \"Unità logaritmiche (log10)\" else \"Unità originali\",\n       x = \"Valore stimato\", y = \"Residuo\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\log_{10} y=\\beta_0+\\beta_1\\log_{10} x+\\varepsilon\\\\ y=10^{\\beta_0}\\,x^{\\beta_1}\\,10^{\\varepsilon}\\end{gathered}",
+  "formulaExplanation": "Una legge di potenza y = a x^b diventa una retta nel piano dei logaritmi: la pendenza β₁ è l’esponente b e l’intercetta β₀ è log₁₀ a. L’errore ε, additivo nei logaritmi, agisce come un fattore nelle unità originali, per cui la dispersione dell’altezza dello scudo cresce con il suo livello.",
+  "reading": "Nella scala [[p.scala]], con il diametro fino a [[p.xmax]] km e le osservazioni influenti [[p.influenti]], la retta usa [[Osservazioni usate]] coppie: la pendenza vale [[Pendenza]] con errore standard [[Errore standard della pendenza]] e R² = [[R quadro]]. Per il diametro pari a [[p.x0]] km la previsione è [[Altezza prevista [m]]] m, fra [[Limite inferiore al 95%]] e [[Limite superiore al 95%]] m al 95%; il fattore di Duan vale [[Fattore di Duan]]. La previsione estrapola oltre i dati usati: [[Estrapolazione]]."
+}

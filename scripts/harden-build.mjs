@@ -19,6 +19,7 @@ export function hardenBuild(out) {
     'assets/objects-scenes.js',
     ...fs.readdirSync(path.join(out, 'assets/content')).map(f => 'assets/content/' + f),
     ...fs.readdirSync(path.join(out, 'assets/lessons')).map(f => 'assets/lessons/' + f),
+    ...fs.readdirSync(path.join(out, 'assets/worlds')).map(f => 'assets/worlds/' + f),
   ];
   fs.writeFileSync(
     path.join(out, 'assets/integrity.js'),

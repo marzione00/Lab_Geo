@@ -83,12 +83,35 @@ for (const p of research) {
   if (!p.plotCount) throw Error('Figure R mancanti: ' + p.id);
 }
 const safe = x => JSON.stringify(x).replace(/</g, '\\u003c');
-fs.writeFileSync(path.join(out, 'assets/research-data.js'), 'window.GEO_RESEARCH=' + safe(research) + ';\n');
+// World investigations: the eager index keeps the fields used by the atlas and the paths; text, code and worked
+// solution of each world are loaded with its page from assets/worlds/<world>.js.
+const guidesResearch = read('content/solution-guides-research.json'),
+  isWorld = p => p.synthetic && p.worldId && !p.object,
+  indexFields = ['id', 'worldId', 'module', 'synthetic', 'level', 'title', 'question', 'prerequisites', 'preparation'];
+fs.mkdirSync(path.join(out, 'assets/worlds'), { recursive: true });
+for (const p of research.filter(isWorld)) {
+  if (!guidesResearch[p.id]) throw Error('Soluzione ragionata assente: ' + p.id);
+  fs.writeFileSync(
+    path.join(out, 'assets/worlds', p.worldId + '.js'),
+    '(window.GEO_WORLD_RESEARCH ||= {})[' +
+      JSON.stringify(p.worldId) +
+      ']=' +
+      safe({ project: p, guide: guidesResearch[p.id] }) +
+      ';\n',
+  );
+  delete guidesResearch[p.id];
+}
+fs.writeFileSync(
+  path.join(out, 'assets/research-data.js'),
+  'window.GEO_RESEARCH=' +
+    safe(research.map(p => (isWorld(p) ? Object.fromEntries(indexFields.map(k => [k, p[k]])) : p))) +
+    ';\n',
+);
 fs.writeFileSync(
   path.join(out, 'assets/solution-data.js'),
   'window.GEO_SOLUTIONS=' +
     safe({
-      research: read('content/solution-guides-research.json'),
+      research: guidesResearch,
       course: read('content/course-solutions-prepared.json'),
     }) +
     ';\n',

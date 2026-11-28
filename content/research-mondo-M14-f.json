@@ -1,0 +1,94 @@
+{
+  "id": "mondo-M14-f",
+  "worldId": "M14-f",
+  "module": "M14",
+  "synthetic": true,
+  "level": 4,
+  "title": "La dose di un evento di particelle eccezionale sulla superficie di Pyra f",
+  "question": "Quale dose annua massima viene superata in media una volta ogni 100 anni da una stazione sulla superficie di Pyra f, e come cambia la stima quando un solo evento domina la serie?",
+  "narrative": [
+    "Pyra f è priva di atmosfera e di campo magnetico, e le particelle accelerate dalla sua stella durante i brillamenti raggiungono la superficie. Un dosimetro dietro una schermatura fissa registra dal 1986 la dose assorbita di ogni evento, e la serie conserva la dose più alta di ogni anno, in milligray.",
+    "M. A. Xapsos e colleghi hanno costruito un modello delle fluenze dei protoni solari nel caso peggiore in funzione della durata della missione e del livello di confidenza, applicando la teoria dei valori estremi alla distribuzione delle fluenze dei singoli eventi. Il primo modello delle fluenze, costruito da J. H. King, si basava su un ciclo solare in cui un solo evento, quello dell’agosto 1972, dominava la fluenza totale.",
+    "Nel generatore la dose segue una distribuzione generalizzata dei valori estremi con forma 0,35, una coda che decresce come una potenza, e il livello vero a 100 anni è 25,9 mGy. L’evento del 2000, 15,3 mGy, supera di oltre il 60% il secondo valore della serie, 9,4 mGy. L’indagine confronta i due modelli e valuta la probabilità di superamento durante una missione di 10 anni."
+  ],
+  "prerequisites": [
+    "M05",
+    "M14"
+  ],
+  "preparation": "Funzione di ripartizione e quantili, massima verosimiglianza con optim, bootstrap parametrico, criterio AIC.",
+  "steps": [
+    "Stima con la Gumbel il livello a 100 anni e il tempo di ritorno dell’evento del 2000.",
+    "Passa al GEV e confronta livello, ampiezza dell’intervallo e differenza di AIC.",
+    "Limita l’analisi agli ultimi 20 anni, che escludono l’evento del 2000, e confronta la stima del GEV."
+  ],
+  "limitations": [
+    "Campione sintetico: la dose dipende dalla schermatura e dallo spettro energetico delle particelle, qui riassunti da un numero per anno, e la serie ignora i cicli di attività della stella.",
+    "Il modello tratta i massimi annuali come indipendenti e identicamente distribuiti: una tendenza o un cambiamento della strumentazione rende il livello di ritorno una quantità variabile nel tempo.",
+    "Il bootstrap parametrico simula dalla distribuzione stimata e ignora l’incertezza sulla scelta del modello; se la forma stimata è lontana da quella vera, l’intervallo può escludere il livello vero.",
+    "Un solo valore per anno scarta gli altri eventi intensi dello stesso anno, che i modelli a soglia usano."
+  ],
+  "sources": [
+    {
+      "label": "Xapsos e colleghi 1999 · Modello ESP delle fluenze cumulative e degli eventi peggiori, NASA/TP-1999-209763",
+      "url": "https://ntrs.nasa.gov/citations/20000021506"
+    },
+    {
+      "label": "NASA NTRS 20110015785 · Modelli del caso peggiore per l’ambiente di radiazione spaziale",
+      "url": "https://ntrs.nasa.gov/citations/20110015785"
+    },
+    {
+      "label": "Coles 2001 · An Introduction to Statistical Modeling of Extreme Values, Springer",
+      "url": "https://doi.org/10.1007/978-1-4471-3675-0"
+    }
+  ],
+  "controls": [
+    {
+      "key": "modello",
+      "type": "select",
+      "label": "Modello dei massimi annuali",
+      "value": "gumbel",
+      "options": [
+        {
+          "value": "gumbel",
+          "label": "Gumbel, forma nulla"
+        },
+        {
+          "value": "gev",
+          "label": "Distribuzione generalizzata dei valori estremi (GEV)"
+        }
+      ]
+    },
+    {
+      "key": "tempo",
+      "type": "number",
+      "label": "Tempo di ritorno [anni]",
+      "value": 100,
+      "min": 2,
+      "max": 1000,
+      "step": 1
+    },
+    {
+      "key": "anni",
+      "type": "number",
+      "label": "Anni analizzati, a partire dal più recente",
+      "value": 40,
+      "min": 15,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 300 serie simulate del bootstrap parametrico.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Dose massima annuale da eventi di particelle: un massimo per anno. L'analisi usa gli ultimi p$anni anni disponibili.\nd <- observations[order(observations$anno), ]\nd <- tail(d, p$anni)\nx <- d$massimo\nn <- length(x)\nstopifnot(n >= 10, !anyNA(x))\n\n# Log-verosimiglianza negativa della GEV, con forma xi; per xi = 0 coincide con quella della Gumbel.\n# La stima parte dai momenti della Gumbel e cerca il minimo con optim.\nnll <- function(q, x) {\n  mu <- q[1]; s <- exp(q[2]); xi <- q[3]; z <- (x - mu) / s\n  if (abs(xi) > 1) return(1e10)\n  if (abs(xi) < 1e-8) return(length(x) * log(s) + sum(z) + sum(exp(-z)))\n  t <- 1 + xi * z\n  if (any(t <= 0)) return(1e10)\n  length(x) * log(s) + (1 + 1 / xi) * sum(log(t)) + sum(t^(-1 / xi))\n}\nstima <- function(x, modello) {\n  s0 <- sqrt(6) * sd(x) / pi\n  m0 <- mean(x) - 0.5772 * s0\n  if (modello == \"gumbel\") {\n    o <- optim(c(m0, log(s0)), function(q) nll(c(q, 0), x))\n    return(c(o$par[1], exp(o$par[2]), 0, o$value))\n  }\n  o <- optim(c(m0, log(s0), 0.05), nll, x = x, control = list(maxit = 2000))\n  c(o$par[1], exp(o$par[2]), o$par[3], o$value)\n}\nlivello <- function(q, T) {\n  y <- -log(1 - 1 / T)\n  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] - q[2] / q[3] * (1 - y^(-q[3]))\n}\nsimula <- function(q, n) {\n  y <- -log(runif(n))\n  if (abs(q[3]) < 1e-8) q[1] - q[2] * log(y) else q[1] + q[2] / q[3] * (y^(-q[3]) - 1)\n}\n\n# Stima del modello scelto e confronto delle due stime con l'AIC; bootstrap parametrico: 300 serie della\n# stessa lunghezza simulate dal modello stimato, ristimate, danno l'intervallo dei livelli di ritorno.\nq <- stima(x, p$modello)\ngum <- stima(x, \"gumbel\")\ngev <- stima(x, \"gev\")\nperiodi <- exp(seq(log(1.1), log(max(1000, p$tempo)), length.out = 40))\nboot <- t(replicate(300, {\n  qb <- stima(simula(q, n), p$modello)\n  sapply(c(p$tempo, periodi), livello, q = qb)\n}))\nci <- quantile(boot[, 1], c(0.025, 0.975), names = FALSE)\nripartizione <- function(v) {\n  z <- (v - q[1]) / q[2]\n  if (abs(q[3]) < 1e-8) return(exp(-exp(-z)))\n  t <- 1 + q[3] * z\n  if (t <= 0) return(if (q[3] < 0) 1 else 0)\n  exp(-t^(-1 / q[3]))\n}\nFmax <- ripartizione(max(x))\nmetrics <- metric(\n  \"Anni analizzati\" = n,\n  \"Posizione [mGy]\" = f(q[1]),\n  \"Scala [mGy]\" = f(q[2]),\n  \"Forma\" = f(q[3], 2),\n  \"AIC del GEV meno AIC della Gumbel\" = f(2 * (gev[4] + 3) - 2 * (gum[4] + 2), 2),\n  \"Livello di ritorno [mGy]\" = f(livello(q, p$tempo)),\n  \"Limite inferiore al 95% [mGy]\" = f(ci[1]),\n  \"Limite superiore al 95% [mGy]\" = f(ci[2]),\n  \"Massimo osservato [mGy]\" = f(max(x)),\n  \"Tempo di ritorno del massimo osservato [anni]\" =\n    if (Fmax < 1) f(1 / (1 - Fmax)) else \"oltre il limite superiore\",\n  \"Limite superiore della distribuzione [mGy]\" = if (q[3] < 0) f(q[1] - q[2] / q[3]) else \"assente\",\n  \"Probabilità di almeno un superamento in 10 anni [%]\" =\n    f(100 * (1 - (1 - 1 / p$tempo)^10))\n)\ndata <- data.frame(anno = d$anno, massimo = x, rango = rank(-x, ties.method = \"first\"),\n                   periodo_empirico = round((n + 1) / rank(-x, ties.method = \"first\"), 2))\n\n# Livelli di ritorno stimati con la banda bootstrap e i massimi osservati in posizione di Weibull;\n# serie dei massimi annuali; quantili del modello contro valori osservati.\ncurva <- data.frame(T = periodi, z = sapply(periodi, livello, q = q),\n                    basso = apply(boot[, -1], 2, quantile, 0.025),\n                    alto = apply(boot[, -1], 2, quantile, 0.975))\ng1 <- ggplot(curva, aes(T)) +\n  geom_ribbon(aes(ymin = basso, ymax = alto), fill = col_geo[1], alpha = 0.2) +\n  geom_line(aes(y = z), colour = col_geo[1], linewidth = 1) +\n  geom_point(data = data, aes(periodo_empirico, massimo), colour = col_geo[2], size = 1.8) +\n  geom_vline(xintercept = p$tempo, linetype = \"dashed\", colour = \"grey45\") +\n  scale_x_log10() +\n  labs(title = \"Livelli di ritorno della dose\",\n       subtitle = paste(\"Modello\", p$modello, \"· banda bootstrap al 95% · punti: massimi osservati\"),\n       x = \"Tempo di ritorno [anni]\", y = \"Dose [mGy]\")\ng2 <- ggplot(d, aes(anno, massimo)) +\n  geom_segment(aes(xend = anno, yend = min(massimo)), colour = \"grey70\") +\n  geom_point(colour = col_geo[1], size = 1.8) +\n  geom_hline(yintercept = livello(q, p$tempo), colour = col_geo[2], linetype = \"dashed\") +\n  labs(title = \"Massimi annuali\", subtitle = paste(\"Tratteggio: livello di ritorno a\", p$tempo, \"anni\"),\n       x = \"Anno\", y = \"Dose [mGy]\")\nqq <- data.frame(teorico = sapply(seq_len(n) / (n + 1), function(pr) livello(q, 1 / (1 - pr))),\n                 osservato = sort(x))\ng3 <- ggplot(qq, aes(teorico, osservato)) + geom_abline(slope = 1, intercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2) +\n  labs(title = \"Quantili del modello e osservati\", subtitle = paste(\"Modello\", p$modello),\n       x = \"Quantile del modello\", y = \"Valore osservato\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}G(z)=\\exp\\!\\left\\{-\\left[1+\\xi\\,\\dfrac{z-\\mu}{\\sigma}\\right]^{-1/\\xi}\\right\\},\\qquad \\xi\\to0:\\ G(z)=\\exp\\!\\left[-e^{-(z-\\mu)/\\sigma}\\right]\\\\ z_T=\\mu-\\dfrac{\\sigma}{\\xi}\\left[1-\\left(-\\ln\\!\\left(1-\\tfrac{1}{T}\\right)\\right)^{-\\xi}\\right],\\qquad P_L=1-\\left(1-\\tfrac{1}{T}\\right)^{L}\\end{gathered}",
+  "formulaExplanation": "G è la funzione di ripartizione del massimo annuale secondo la distribuzione generalizzata dei valori estremi (GEV), con posizione μ, scala σ e forma ξ; quando ξ tende a zero si ottiene la Gumbel. Il livello di ritorno z_T è il valore superato con probabilità 1/T in ciascun anno, cioè in media una volta ogni T anni. P_L è la probabilità che z_T venga superato almeno una volta in L anni indipendenti. Con ξ negativa la distribuzione ha il limite superiore μ − σ/ξ; con ξ positiva la coda decresce come una potenza.",
+  "reading": "Con [[Anni analizzati]] massimi annuali e il modello [[p.modello]] la forma vale [[Forma]] e il livello di ritorno a [[p.tempo]] anni è [[Livello di ritorno [mGy]]] mGy, con intervallo bootstrap al 95% da [[Limite inferiore al 95% [mGy]]] a [[Limite superiore al 95% [mGy]]] mGy. Il massimo osservato, [[Massimo osservato [mGy]]] mGy, ha secondo il modello un tempo di ritorno, in anni, pari a [[Tempo di ritorno del massimo osservato [anni]]]. La differenza di AIC fra GEV e Gumbel vale [[AIC del GEV meno AIC della Gumbel]], e la probabilità di almeno un superamento del livello in 10 anni è [[Probabilità di almeno un superamento in 10 anni [%]]]%."
+}

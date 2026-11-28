@@ -1,0 +1,152 @@
+L’energia solare di una giornata ad Aster c
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un integrale calcolato da misure discrete dipende dalla regola di quadratura e dalla distanza fra le misure. La soluzione integra il profilo con tre regole, confronta ciascuna stima con il riferimento ottenuto da tutte le misure e osserva come l’errore decresce quando il passo si riduce, collegando la velocità di convergenza alla regolarità del profilo.
+
+
+
+SUGGERIMENTI
+
+1. Che cosa rappresenta geometricamente la somma dei trapezi? E il rettangolo costruito sulla misura centrale di due intervalli?
+
+2. Se il passo si dimezza e l’errore si riduce di quattro volte, quale pendenza ha la retta nel grafico logaritmico dell’errore?
+
+3. Dove il profilo cambia rapidamente, quante misure conservate cadono nel tratto in cui il cambiamento avviene?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Leggere il profilo
+
+Il codice estrae la coordinata dell’ora e calcola la grandezza da integrare, l’irradianza. Il controllo verifica che le misure siano 201 ed equispaziate, condizione richiesta dalle regole composte usate nel seguito.
+
+
+
+# Profilo di l’irradianza lungo l’ora: 201 misure equispaziate.
+x <- observations$ora
+y <- observations$irradianza_Wm2
+stopifnot(length(x) == 201, all(abs(diff(diff(x))) < 1e-6 * diff(range(x))))
+
+
+
+Le misure sono 201, separate da 0,08 ore, cioè 4,8 minuti.
+
+
+
+2. Integrare con tre regole
+
+La funzione integra applica la regola scelta alle misure conservate, una ogni passo. Il punto medio e Simpson lavorano su coppie di intervalli e richiedono un numero pari di intervalli, garantito dalle scelte disponibili. Il riferimento usa tutte le 201 misure con Simpson; il fattore 0.0036 converte il risultato in MJ/m².
+
+
+
+# Tre regole di integrazione sulle misure conservate, a coppie di intervalli di ampiezza h:
+# punto medio (rettangolo largo 2h sul punto centrale), trapezi e Simpson, che le combina.
+integra <- function(x, y, metodo) {
+  n <- length(x) - 1
+  stopifnot(n %% 2 == 0)
+  h <- diff(x)
+  i <- seq(1, n, by = 2)
+  switch(metodo,
+    medio = sum(2 * h[i] * y[i + 1]),
+    trapezi = sum(h * (y[-1] + y[-length(y)]) / 2),
+    simpson = sum(h[i] / 3 * (y[i] + 4 * y[i + 1] + y[i + 2])))
+}
+passo <- as.integer(p$passo)
+idx <- seq(1, length(x), by = passo)
+stima <- integra(x[idx], y[idx], p$metodo) * 0.0036
+riferimento <- integra(x, y, "simpson") * 0.0036
+
+
+
+Con una misura su 5 e i trapezi la stima vale 29,26 MJ/m², contro 29,67 MJ/m² del riferimento.
+
+
+
+3. Misurare la convergenza
+
+Per ogni passo e ogni regola il codice calcola l’errore relativo rispetto al riferimento. La pendenza della retta fra log(errore) e log(passo), stimata sui passi dal valore scelto in su, misura l’ordine di convergenza: 2 per trapezi e punto medio, 4 per Simpson quando il profilo è liscio.
+
+
+
+# Errore relativo per tutti i passi e i tre metodi. L'ordine di convergenza è la pendenza della retta
+# fra log(errore) e log(passo) per il metodo scelto, stimata sui passi da quello scelto in su.
+passi <- c(1, 2, 4, 5, 10, 20, 25, 50)
+err <- expand.grid(passo = passi, metodo = c("medio", "trapezi", "simpson"), stringsAsFactors = FALSE)
+err$errore <- mapply(function(k, m) {
+  j <- seq(1, length(x), by = k)
+  abs(integra(x[j], y[j], m) * 0.0036 - riferimento) / abs(riferimento) * 100
+}, err$passo, err$metodo)
+e1 <- err$errore[err$passo == passo & err$metodo == p$metodo]
+scelti <- err[err$metodo == p$metodo & err$passo >= passo & err$errore > 0, ]
+ordine <- if (nrow(scelti) >= 3) unname(coef(lm(log10(errore) ~ log10(passo), data = scelti))[2]) else NA_real_
+metrics <- metric(
+  "Punti usati" = length(idx),
+  "Intervallo fra le misure [h]" = f(passo * diff(x[1:2]), 3),
+  "Energia stimata [MJ/m²]" = f(stima, 4),
+  "Riferimento con tutti i punti" = f(riferimento, 4),
+  "Errore relativo [%]" = f(e1, 2),
+  "Ordine di convergenza stimato" = f(ordine, 2)
+)
+data <- data.frame(x = x[idx], y = y[idx])
+names(data) <- c("ora", "irradianza_Wm2")
+
+
+
+Con una misura su 5 l’errore relativo dei trapezi vale 1,4% e la pendenza stimata dai passi più grossolani vale 0,22.
+
+
+
+4. Rappresentare profilo ed errore
+
+Il primo grafico mostra il profilo completo in grigio, le misure conservate e l’area sotto la spezzata che le unisce. Il secondo riporta in scala logaritmica l’errore relativo delle tre regole contro il passo, con un cerchio sulla scelta corrente.
+
+
+
+# Profilo completo con i punti usati e la loro interpolazione; errore relativo contro il passo.
+tutti <- data.frame(x = x, y = y)
+g1 <- ggplot(tutti, aes(x = x, y = y)) +
+  geom_area(data = data.frame(x = x[idx], y = y[idx]), fill = col_geo[1], alpha = 0.18) +
+  geom_line(colour = "grey55") +
+  geom_point(data = data.frame(x = x[idx], y = y[idx]), colour = col_geo[2], size = 2) +
+  labs(title = "Irradianza globale durante la giornata", subtitle = paste(length(idx), "punti usati, metodo:", p$metodo),
+       x = "Ora locale", y = "Irradianza [W/m²]")
+err$h <- err$passo * diff(x[1:2])
+g2 <- ggplot(err[err$errore > 0, ], aes(x = h, y = errore, colour = metodo)) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  geom_point(data = data.frame(h = passo * diff(x[1:2]), errore = e1)[e1 > 0, ], aes(x = h, y = errore),
+             inherit.aes = FALSE, shape = 21, size = 5, colour = "black") +
+  scale_x_log10() + scale_y_log10() + scale_colour_manual(values = col_geo[1:3]) +
+  labs(title = "Errore relativo e passo di campionamento",
+       subtitle = "Riferimento: Simpson con tutte le misure; cerchio: scelta corrente",
+       x = "Intervallo fra le misure [h]", y = "Errore relativo [%]")
+plots <- list(g1, g2)
+
+
+
+Con misure ogni 10 minuti o meno l’errore resta sotto lo 0,5% per tutte le regole. Oltre questo intervallo gli errori crescono e variano senza un andamento regolare: con una misura ogni 48 minuti i trapezi sbagliano del 7,4%, con una ogni 4 ore del 2,3%, perché il risultato dipende da quali misure cadono sulle nubi.
+
+
+
+INTERPRETAZIONE
+
+Con tutte le misure l’energia della giornata vale 29,67 MJ/m². Con una misura ogni 24 minuti i trapezi danno 29,26 MJ/m², con un errore relativo pari a 1,4%; con i trapezi l’errore resta sotto l’1% fino a una misura ogni 19,2 minuti. Le nubi durano pochi minuti e una registrazione rada le coglie per caso: per questo l’errore non decresce in modo regolare con il passo, e Simpson, costruito per funzioni lisce, perde il suo vantaggio, con un errore del 6,1% per una misura ogni 48 minuti.
+
+
+
+L’estrapolazione di Richardson combina le stime dei trapezi con passo h e 2h, (4T_h − T_2h)/3, e coincide con Simpson: è il modo più semplice per migliorare una regola quando il profilo è liscio.
+
+Una quadratura adattiva infittisce le misure dove il profilo cambia rapidamente; per dati già raccolti, il suo analogo è un campionamento futuro più fitto nei tratti critici.
+
+
+
+LIMITI E CONTROLLI
+
+Il riferimento costruito dalle stesse misure controlla l’effetto del passo e della regola, e lascia fuori l’errore di misura.
+
+Una pendenza stimata su pochi passi, o su errori vicini al rumore di misura, fornisce un ordine di convergenza instabile.
+
+Con tutte le misure Simpson coincide con il riferimento per costruzione: l’errore nullo non indica una misura perfetta.

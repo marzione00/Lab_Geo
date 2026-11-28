@@ -10,12 +10,13 @@ GeoStat Lab è un’applicazione statica nella quale il browser esegue programmi
 | `materiali/` | Laboratori R e Python, dati e funzioni comuni, compresi i dati delle spedizioni |
 | `scripts/labs/build_catalogue.py` | Definisce algoritmi R, parametri, formalismo e raccordo con le sezioni; genera il catalogo degli esperimenti e gli script autonomi |
 | `content/prose-*.json` | Spiegazioni, simboli e limiti specifici: ogni attività appartiene a un solo file editoriale |
-| `content/research-*.json`, `assets/research/*/provenance.json` | Cinque missioni osservate e cinque casi di studio degli oggetti notevoli: codici, campioni congelati e provenienza |
+| `content/research-*.json`, `assets/research/*/provenance.json` | Cinque missioni osservate, cinque casi di studio degli oggetti notevoli e 71 indagini dei mondi complementari: codici, campioni congelati e provenienza |
+| `scripts/worlds/` | Indagini dei mondi: specifiche per modulo in `spec/<modulo>.py`, generatori in `generatori.R`; `aggiorna.sh` esegue `compose.py scenari`, `genera.R`, `compose.py progetti`, `valori.R` e `compose.py guide`, cioè scenari, campioni con impronta SHA-256, progetti, valori di riferimento e guide |
 | `scripts/objects/casi-studio.mjs` | Genera dai modelli delle scene (`src/objects-model.js`) le osservazioni sintetiche dei casi di studio, con semi fissi e provenienza |
-| `content/solution-guides-research.json` | Guide delle missioni e dei casi di studio, documenti scaricabili prodotti da `scripts/prepare-solution-documents.mjs` |
+| `content/solution-guides-research.json` | Guide delle missioni, dei casi di studio e delle indagini dei mondi, documenti scaricabili prodotti da `scripts/prepare-solution-documents.mjs` |
 | `content/course-solutions.json` | Guide P01–P11; `scripts/prepare-course-solutions.R` genera il codice formattato equivalente agli script `R/<id>_figure.R` delle lezioni delle spedizioni |
 | `src/solution-terminal.js` | Unica navigazione dei passaggi dei progetti; incorpora il sorgente senza un secondo navigatore |
-| `scripts/package-research.mjs` | Programmi autonomi e ZIP delle missioni osservate e dei casi di studio |
+| `scripts/package-research.mjs` | Programmi autonomi e ZIP delle missioni osservate, dei casi di studio e delle indagini dei mondi |
 | `R/lab-common.R` | Funzioni statistiche e tema grafico condivisi |
 | `scripts/labs/format-code.R` | Formatta il codice R e riallinea `content/experiments.json`, la copia per il collaudo nativo e `R/experiments/` |
 | `scripts/public_materials.py` | Prepara i materiali pubblicabili e i manifesti: rapporti e registri editoriali restano nei sorgenti; lo stesso criterio vale per il download didattico |
@@ -32,6 +33,8 @@ GeoStat Lab è un’applicazione statica nella quale il browser esegue programmi
 
 La build compila i cataloghi in risorse JavaScript locali, copia gli asset pubblicabili e applica CSP e SRI. `src/app.js` gestisce il routing e la consultazione delle slide; `src/experiments.js` gestisce parametri, appunti, confronti ed esportazioni. `src/lab-engine.js` avvia R in un worker, esegue il codice approvato e restituisce tabelle, metriche e SVG. `src/security.js` valida ingressi e risultati prima della visualizzazione.
 
+L’indice `assets/research-data.js` riporta, per le indagini dei mondi, soltanto i campi usati dall’atlante; testo, codice e soluzione ragionata di ciascun mondo stanno in `assets/worlds/<mondo>.js`, caricato con la pagina dell’esplorazione e protetto da SRI come le lezioni.
+
 Le figure precalcolate, identificate nell’interfaccia come configurazione iniziale, consentono la lettura prima che R sia disponibile. Il risultato ricalcolato riporta il proprio ambiente: l’anteprima nativa e il runtime webR possono usare versioni differenti. I dettagli sono nella [guida dei laboratori](LABORATORI_INTERATTIVI.md).
 
 La grafica planetaria dispone di rendering WebGL e di un’alternativa Canvas 2D. MathJax locale compone le formule; le presentazioni SVG conservano i tracciati del template originale. Nessun backend applicativo archivia dati degli studenti: appunti e progresso rimangono nel browser.
@@ -43,7 +46,7 @@ La grafica planetaria dispone di rendering WebGL e di un’alternativa Canvas 2D
 | `#indice` | Pagina iniziale |
 | `#mappa` | Atlante dei pianeti |
 | `#sistema-M01?v=18` | Sistema sintetico nella configurazione indicata |
-| `#esplorazione/M01-b?v=18` | Missione complementare e confronto dei mondi della stessa configurazione |
+| `#esplorazione/M01-b?v=18` | Missione o indagine del mondo complementare e confronto dei mondi della stessa configurazione |
 | `#taccuino`, `#taccuino-esplorazioni` | Annotazioni del corso e delle esplorazioni, separate |
 | `#esperimenti` | Ricerca dei 159 esperimenti |
 | `#laboratorio/m05-intervalli` | Esperimento, controlli e risultati R |

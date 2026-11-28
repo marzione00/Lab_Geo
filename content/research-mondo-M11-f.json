@@ -1,0 +1,117 @@
+{
+  "id": "mondo-M11-f",
+  "worldId": "M11-f",
+  "module": "M11",
+  "synthetic": true,
+  "level": 3,
+  "title": "Spessore della neve su un lastrone di ghiaccio marino di Siro f",
+  "question": "Quanta parte della variabilità dello spessore della neve su un lastrone di Siro f si può prevedere dai punti vicini, e quale esponente di IDW dà l’errore minore?",
+  "narrative": [
+    "Sul ghiaccio marino di Siro f il vento ridistribuisce la neve in dune, creste e solchi. Sulla Terra lo spessore della neve sul ghiaccio marino si misura con sonde lungo transetti e griglie: R. Mallett e colleghi, con le misure delle stazioni sovietiche alla deriva, ne hanno descritto la distribuzione alla scala inferiore al chilometro.",
+    "Il campione sintetico contiene 200 misure in un riquadro di 300 m di lato. Nel generatore il logaritmo dello spessore somma un campo esponenziale con range pratico di 80 m, una componente indipendente da punto a punto, che rappresenta le forme del vento più piccole della spaziatura dei campioni, e un lieve aumento verso nord, dove il lastrone confina con una cresta di pressione. Lo spessore medio vale circa 34 cm, con coefficiente di variazione 0,42.",
+    "L. Huang e colleghi hanno trovato che le lunghezze di correlazione dello spessore della neve, stimate dai semivariogrammi, crescono con lo spessore del ghiaccio e aumentano dopo gli episodi di trasporto eolico. Una pepita elevata pone un limite a ogni interpolazione: la parte della variabilità che non è correlata alla scala della spaziatura resta imprevedibile."
+  ],
+  "prerequisites": [
+    "M07",
+    "M11"
+  ],
+  "preparation": "Coordinate e distanze euclidee, regressione lineare, matrici di pesi, test di permutazione, validazione incrociata.",
+  "steps": [
+    "Leggi pepita e soglia del semivariogramma e calcola la quota di variabilità non correlata.",
+    "Confronta il rapporto fra gli RMSE con esponente 1, 2 e 3.",
+    "Confronta l’esclusione di un punto con quella di un blocco di 75 m di lato."
+  ],
+  "limitations": [
+    "Campione sintetico: la dipendenza è isotropa, mentre le dune di neve reali sono allungate nella direzione del vento e producono semivariogrammi diversi lungo e attraverso il vento.",
+    "IDW ignora il semivariogramma e manca di un intervallo di previsione; il kriging ordinario sceglie i pesi dal modello di dipendenza e stima la varianza di previsione.",
+    "Il semivariogramma calcolato su tutte le coppie presuppone la stessa dipendenza in ogni direzione; una dipendenza anisotropa richiede semivariogrammi direzionali."
+  ],
+  "sources": [
+    {
+      "label": "Mallett e colleghi 2022 · Distribuzione della neve sul ghiaccio marino artico dalle stazioni sovietiche alla deriva",
+      "url": "https://par.nsf.gov/servlets/purl/10366288"
+    },
+    {
+      "label": "Huang e colleghi 2026 · Snow depth distributions on sea ice of different ages and thicknesses",
+      "url": "https://doi.org/10.5194/tc-20-2825-2026"
+    },
+    {
+      "label": "Moran 1950 · Notes on continuous stochastic phenomena, Biometrika 37",
+      "url": "https://doi.org/10.1093/biomet/37.1-2.17"
+    },
+    {
+      "label": "Roberts e colleghi 2017 · Validazione incrociata per dati con struttura spaziale, Ecography 40",
+      "url": "https://doi.org/10.1111/ecog.02881"
+    },
+    {
+      "label": "R · documentazione di optim",
+      "url": "https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optim.html"
+    }
+  ],
+  "controls": [
+    {
+      "key": "k",
+      "type": "number",
+      "label": "Vicini per l’indice di Moran",
+      "value": 6,
+      "min": 3,
+      "max": 12,
+      "step": 1
+    },
+    {
+      "key": "tendenza",
+      "type": "select",
+      "label": "Tendenza lineare nelle coordinate",
+      "value": "conservata",
+      "options": [
+        {
+          "value": "conservata",
+          "label": "Conservata nei valori"
+        },
+        {
+          "value": "rimossa",
+          "label": "Rimossa e aggiunta alle previsioni"
+        }
+      ]
+    },
+    {
+      "key": "validazione",
+      "type": "select",
+      "label": "Validazione",
+      "value": "singola",
+      "options": [
+        {
+          "value": "singola",
+          "label": "Esclusione di un sito alla volta"
+        },
+        {
+          "value": "blocchi",
+          "label": "Esclusione di un blocco di una griglia 4 × 4"
+        }
+      ]
+    },
+    {
+      "key": "potenza",
+      "type": "number",
+      "label": "Esponente di IDW",
+      "value": 2,
+      "min": 1,
+      "max": 3,
+      "step": 0.5
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 499 permutazioni del test di Moran; gli altri risultati non dipendono dal seme.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Misure di spessore della neve: coordinate est_m e nord_m in m e valore neve_cm. Con la tendenza rimossa l'analisi usa i\n# residui di una regressione lineare sulle coordinate; nelle previsioni la tendenza viene aggiunta di nuovo.\nd <- data.frame(x = observations$est_m, y = observations$nord_m, z = observations$neve_cm)\nstopifnot(!anyNA(d), !any(duplicated(d[, c(\"x\", \"y\")])))\nn <- nrow(d)\npiano <- lm(z ~ x + y, data = d)\nd$r <- if (p$tendenza == \"rimossa\") residuals(piano) else d$z - mean(d$z)\nD <- as.matrix(dist(d[, c(\"x\", \"y\")]))\n\n# Indice di Moran con pesi binari verso i k siti più vicini, resi simmetrici. Il test di permutazione\n# rimescola i valori sui siti con la geometria fissa: 499 permutazioni danno la distribuzione di riferimento.\nW <- t(apply(D, 1, function(riga) replace(numeric(n), order(riga)[2:(p$k + 1)], 1)))\nW <- pmax(W, t(W))\nmoran <- function(v) { v <- v - mean(v); n / sum(W) * sum(W * outer(v, v)) / sum(v^2) }\nI <- moran(d$r)\npermutati <- replicate(499, moran(sample(d$r)))\np_moran <- (1 + sum(permutati >= I)) / 500\n\n# Semivariogramma empirico: semidifferenze quadratiche delle coppie raggruppate in 12 classi di distanza fino\n# a metà della distanza massima. Modello esponenziale con pepita, contributo e range pratico, stimato ai minimi\n# quadrati pesati per il numero di coppie di ogni classe; parscale porta i tre parametri su scale confrontabili.\ncoppie <- which(upper.tri(D), arr.ind = TRUE)\nh <- D[coppie]\ng <- 0.5 * (d$r[coppie[, 1]] - d$r[coppie[, 2]])^2\nlimite <- max(h) / 2\nclasse <- cut(h, seq(0, limite, length.out = 13))\nvario <- data.frame(h = tapply(h, classe, mean), gamma = tapply(g, classe, mean),\n                    coppie = as.vector(table(classe)))\nvario <- vario[vario$coppie > 0, ]\nesponenziale <- function(q, h) q[1] + q[2] * (1 - exp(-3 * h / q[3]))\nscarto <- function(q) sum(vario$coppie * (vario$gamma - esponenziale(q, vario$h))^2)\nalto <- max(vario$gamma)\nfit <- optim(c(min(vario$gamma) / 2, alto / 2, limite / 2), scarto, method = \"L-BFGS-B\",\n             lower = c(0, alto * 1e-6, limite / 50), upper = c(alto, 3 * alto, 3 * limite),\n             control = list(parscale = c(alto, alto, limite)))\npepita <- fit$par[1]\nsoglia <- fit$par[1] + fit$par[2]\n\n# Validazione: si escludono a turno un sito oppure un blocco di una griglia 4 x 4, si prevedono i siti\n# esclusi con IDW di esponente p dai siti rimasti e si confronta l'errore con quello della loro media.\ngruppo <- if (p$validazione == \"singola\") seq_len(n) else\n  interaction(cut(d$x, 4), cut(d$y, 4), drop = TRUE)\nprevedi <- function(dentro, nuovi) {\n  base <- if (p$tendenza == \"rimossa\") lm(z ~ x + y, data = dentro) else NULL\n  res <- if (is.null(base)) dentro$z else residuals(base)\n  tend <- if (is.null(base)) 0 else predict(base, nuovi)\n  tend + idw(as.matrix(dentro[, c(\"x\", \"y\")]), res, as.matrix(nuovi[, c(\"x\", \"y\")]), p$potenza)\n}\nprev <- media <- numeric(n)\nfor (b in unique(gruppo)) {\n  fuori <- gruppo == b\n  prev[fuori] <- prevedi(d[!fuori, ], d[fuori, ])\n  media[fuori] <- mean(d$z[!fuori])\n}\nrmse <- function(e) sqrt(mean(e^2))\nmetrics <- metric(\n  \"Siti\" = n,\n  \"Indice di Moran\" = f(I),\n  \"p del test di permutazione\" = f(p_moran, 2),\n  \"Pepita [cm²]\" = f(pepita),\n  \"Soglia [cm²]\" = f(soglia),\n  \"Quota della pepita [%]\" = f(100 * pepita / soglia),\n  \"Range pratico [m]\" = f(fit$par[3]),\n  \"Gruppi di validazione\" = length(unique(gruppo)),\n  \"RMSE di IDW [cm]\" = f(rmse(prev - d$z)),\n  \"RMSE della media [cm]\" = f(rmse(media - d$z)),\n  \"Rapporto fra i due RMSE\" = f(rmse(prev - d$z) / rmse(media - d$z))\n)\ndata <- data.frame(sito = observations$sito, x = d$x, y = d$y, valore = d$z, previsione = signif(prev, 4),\n                   media = signif(media, 4), gruppo = as.integer(factor(gruppo)))\n\n# Carta della previsione IDW con tutti i siti; semivariogramma con il modello; valori osservati contro\n# previsioni della validazione.\ngriglia <- expand.grid(x = seq(min(d$x), max(d$x), length.out = 60),\n                       y = seq(min(d$y), max(d$y), length.out = 60))\ngriglia$z <- prevedi(d, griglia)\ng1 <- ggplot(griglia, aes(x, y, fill = z)) + geom_raster() + coord_equal() +\n  geom_point(data = d, aes(x, y), inherit.aes = FALSE, shape = 21, fill = NA, colour = \"#122D3B\", size = 1.6) +\n  scale_fill_gradientn(colours = c(\"#153F56\", \"#298C9C\", \"#B8CDB2\", \"#F1D889\", \"#AD542F\"), name = NULL) +\n  labs(title = \"Spessore della neve previsto con IDW\", subtitle = paste(\"IDW con esponente\", p$potenza, \"· tendenza\", p$tendenza),\n       x = \"Est [m]\", y = \"Nord [m]\") +\n  theme(legend.position = \"right\", legend.key.height = unit(1.4, \"cm\"))\ncurva <- data.frame(h = seq(0, limite, length.out = 200))\ncurva$gamma <- esponenziale(fit$par, curva$h)\ng2 <- ggplot(vario, aes(h, gamma)) +\n  geom_hline(yintercept = c(pepita, soglia), linetype = \"dashed\", colour = \"grey55\") +\n  geom_line(data = curva, colour = col_geo[2], linewidth = 1) +\n  geom_point(aes(size = coppie), colour = col_geo[1], alpha = 0.85) +\n  scale_size_area(max_size = 5, guide = \"none\") +\n  labs(title = \"Semivariogramma empirico e modello\",\n       subtitle = \"Tratteggio: pepita e soglia; punti proporzionali alle coppie\",\n       x = \"Distanza [m]\", y = \"Semivarianza [cm²]\")\ng3 <- ggplot(data.frame(osservato = d$z, previsto = prev), aes(previsto, osservato)) +\n  geom_abline(slope = 1, intercept = 0, colour = \"grey50\") +\n  geom_point(colour = col_geo[1], size = 2, alpha = 0.8) +\n  labs(title = \"Validazione di IDW\",\n       subtitle = if (p$validazione == \"singola\") \"Esclusione di un sito alla volta\" else \"Esclusione di un blocco alla volta\",\n       x = \"Previsto [cm]\", y = \"Osservato [cm]\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}I=\\dfrac{n}{S_0}\\,\\dfrac{\\sum_i\\sum_j w_{ij}(z_i-\\bar z)(z_j-\\bar z)}{\\sum_i (z_i-\\bar z)^2}\\\\ \\gamma(h)=c_0+c_1\\left(1-e^{-3h/a}\\right)\\\\ \\hat z(s_0)=\\dfrac{\\sum_i d_{i0}^{-p}\\,z_i}{\\sum_i d_{i0}^{-p}}\\end{gathered}",
+  "formulaExplanation": "L’indice di Moran I confronta gli scarti dalla media dei siti collegati dai pesi w_ij, con S₀ somma dei pesi: valori positivi indicano vicini simili. Il semivariogramma esponenziale γ(h) parte dalla pepita c₀, che raccoglie l’errore di misura e la variabilità a distanze minori della spaziatura dei campioni, e raggiunge il 95% della soglia c₀ + c₁ alla distanza a, il range pratico. IDW prevede in s₀ una media dei valori pesata con l’inverso della distanza d_i0 elevato all’esponente p.",
+  "reading": "Con [[p.k]] vicini l’indice di Moran vale [[Indice di Moran]], con p = [[p del test di permutazione]] su 499 permutazioni. Con la tendenza [[p.tendenza]] il semivariogramma ha pepita [[Pepita [cm²]]] cm² (quota sulla soglia: [[Quota della pepita [%]]]%) e range pratico [[Range pratico [m]]] m. Nella validazione con [[Gruppi di validazione]] gruppi, IDW con esponente [[p.potenza]] ha RMSE [[RMSE di IDW [cm]]] cm contro [[RMSE della media [cm]]] cm della media dei siti rimasti, con rapporto [[Rapporto fra i due RMSE]]."
+}

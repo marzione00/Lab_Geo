@@ -1,0 +1,97 @@
+{
+  "id": "mondo-M12-b",
+  "worldId": "M12-b",
+  "module": "M12",
+  "synthetic": true,
+  "level": 4,
+  "title": "Pendenze dei versanti su granito e scisti di Aeria b",
+  "question": "I versanti impostati sul granito di Aeria b sono più ripidi di quelli sugli scisti, e quanto è certa la differenza tenendo conto della dipendenza fra celle vicine?",
+  "narrative": [
+    "L’altopiano di Aeria b è attraversato da un contatto fra scisti fratturati, a ovest, e un granito massiccio, a est. Sulla Terra K. M. Schmidt e D. R. Montgomery mostrarono che la resistenza dell’ammasso roccioso, alla scala del rilievo, limita altezza e pendenza dei versanti, e B. A. Clarke e D. W. Burbank trovarono in due catene montuose pendenze modali vicine a 32°, con la maggior parte delle frane innescate su versanti più ripidi.",
+    "Il modello digitale sintetico ha 96 × 96 celle di 30 m. Nel generatore la quota è un campo gaussiano lisciato con la stessa lunghezza di correlazione nelle due unità e un’ampiezza doppia sul granito, per cui i versanti del granito risultano più ripidi.",
+    "La differenza fra le pendenze medie delle due unità si stima su migliaia di celle, ma celle vicine appartengono allo stesso versante. L’indagine confronta l’intervallo bootstrap cella per cella con quello a blocchi e verifica come la risoluzione modifica le pendenze."
+  ],
+  "prerequisites": [
+    "M11",
+    "M12"
+  ],
+  "preparation": "Matrici e indici di riga e colonna, differenze finite, medie pesate, bootstrap.",
+  "steps": [
+    "Confronta le pendenze medie del granito e degli scisti e la quota dell’area oltre 35°.",
+    "Confronta l’intervallo bootstrap con blocchi di 1 e di 10 celle.",
+    "Aggrega a celle di 120 m nei due ordini e confronta le pendenze medie."
+  ],
+  "limitations": [
+    "Modello sintetico: la quota è un campo lisciato privo di una rete di drenaggio, mentre i versanti reali si organizzano attorno ai corsi d’acqua.",
+    "Le grandezze derivate dipendono dalla risoluzione: valori calcolati con passi diversi descrivono la superficie a scale diverse.",
+    "Il bootstrap a blocchi presuppone che celle di blocchi diversi siano circa indipendenti; blocchi più piccoli della scala della dipendenza producono intervalli troppo stretti."
+  ],
+  "sources": [
+    {
+      "label": "Schmidt e Montgomery 1995 · Limits to relief, Science 270",
+      "url": "https://doi.org/10.1126/science.270.5236.617"
+    },
+    {
+      "label": "Clarke e Burbank 2010 · Fratturazione e versanti al limite di stabilità, EPSL",
+      "url": "https://doi.org/10.1016/j.epsl.2010.07.011"
+    },
+    {
+      "label": "Zhang e Montgomery 1994 · Dimensione delle celle dei modelli del terreno, WRR 30",
+      "url": "https://doi.org/10.1029/93WR03553"
+    },
+    {
+      "label": "Künsch 1989 · Bootstrap per osservazioni stazionarie dipendenti, Annals of Statistics 17",
+      "url": "https://doi.org/10.1214/aos/1176347265"
+    }
+  ],
+  "controls": [
+    {
+      "key": "fattore",
+      "type": "number",
+      "label": "Fattore di aggregazione, in celle per lato",
+      "value": 1,
+      "min": 1,
+      "max": 4,
+      "step": 1
+    },
+    {
+      "key": "ordine",
+      "type": "select",
+      "label": "Ordine delle operazioni",
+      "value": "deriva",
+      "options": [
+        {
+          "value": "deriva",
+          "label": "Derivare alla risoluzione originale, poi aggregare"
+        },
+        {
+          "value": "aggrega",
+          "label": "Aggregare la griglia, poi derivare"
+        }
+      ]
+    },
+    {
+      "key": "blocco",
+      "type": "number",
+      "label": "Lato dei blocchi del bootstrap, in celle",
+      "value": 1,
+      "min": 1,
+      "max": 10,
+      "step": 1
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme determina le 999 repliche del bootstrap; medie e differenze osservate non dipendono dal seme.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Modello digitale del terreno: una riga per cella, ordinata per riga e colonna della griglia; ogni cella porta la zona e l'area.\no <- observations[order(observations$riga, observations$colonna), ]\nnr <- max(o$riga)\nnc <- max(o$colonna)\nstopifnot(nrow(o) == nr * nc, !anyNA(o[, c(\"quota\")]))\nmatrice <- function(v) matrix(v, nr, nc, byrow = TRUE)\nbase <- lapply(o[, c(\"quota\"), drop = FALSE], matrice)\narea <- matrice(o$area)\nzona <- matrice(o$zona)\n\n# Pendenza in gradi dalle differenze centrate della quota; le celle del margine restano senza valore.\nderiva <- function(base, passo) {\n  Q <- base$quota\n  gx <- gy <- matrix(NA, nrow(Q), ncol(Q))\n  gx[, 2:(ncol(Q) - 1)] <- (Q[, 3:ncol(Q)] - Q[, 1:(ncol(Q) - 2)]) / (2 * passo)\n  gy[2:(nrow(Q) - 1), ] <- (Q[1:(nrow(Q) - 2), ] - Q[3:nrow(Q), ]) / (2 * passo)\n  atan(sqrt(gx^2 + gy^2)) * 180 / pi\n}\n\n# Aggregazione a blocchi di k x k celle: media pesata con l'area per le grandezze, somma per l'area, zona\n# più frequente per l'appartenenza. Le righe e le colonne che avanzano al margine vengono scartate.\nk <- p$fattore\nr <- (nr %/% k) * k\ns <- (nc %/% k) * k\nir <- (row(area)[1:r, 1:s] - 1) %/% k + 1\nic <- (col(area)[1:r, 1:s] - 1) %/% k + 1\nblocco <- function(M, w = area) {\n  M <- M[1:r, 1:s]\n  w <- w[1:r, 1:s]\n  ok <- !is.na(M)\n  den <- tapply(ifelse(ok, w, 0), list(ir, ic), sum)\n  out <- tapply(ifelse(ok, M * w, 0), list(ir, ic), sum) / den\n  out[den == 0] <- NA\n  unname(out)\n}\nzona_k <- unname(tapply(zona[1:r, 1:s], list(ir, ic), function(z) names(which.max(table(z)))))\narea_k <- unname(tapply(area[1:r, 1:s], list(ir, ic), sum))\nuno <- area * 0 + 1\nx_k <- blocco(matrice(o$x), uno)\ny_k <- blocco(matrice(o$y), uno)\nV <- if (p$ordine == \"deriva\") blocco(deriva(base, 30)) else deriva(lapply(base, blocco), 30 * k)\n\n# Sintesi per zona con medie pesate per l'area. Il bootstrap estrae con reinserimento blocchi di\n# p$blocco x p$blocco celle della griglia analizzata: con blocchi di una cella tratta le celle come\n# indipendenti, con blocchi più grandi conserva la dipendenza fra celle vicine.\ntab <- data.frame(x = as.vector(x_k), y = as.vector(y_k), v = as.vector(V), zona = as.vector(zona_k),\n                  area = as.vector(area_k), id = paste((row(V) - 1) %/% p$blocco, (col(V) - 1) %/% p$blocco))\ntab <- tab[!is.na(tab$v), ]\ntab$id <- as.integer(factor(tab$id))\nnb <- max(tab$id)\nsomma <- function(x, z) {\n  sel <- tab$zona == z\n  tapply(x[sel], factor(tab$id[sel], levels = seq_len(nb)), sum, default = 0)\n}\npesata <- function(z) sum(somma(tab$v * tab$area, z)) / sum(somma(tab$area, z))\nsvA <- somma(tab$v * tab$area, \"granito\")\nsaA <- somma(tab$area, \"granito\")\nsvB <- somma(tab$v * tab$area, \"scisti\")\nsaB <- somma(tab$area, \"scisti\")\nboot <- replicate(999, {\n  b <- sample(nb, nb, replace = TRUE)\n  sum(svA[b]) / sum(saA[b]) - sum(svB[b]) / sum(saB[b])\n})\nboot <- boot[is.finite(boot)]\nci <- quantile(boot, c(0.025, 0.975), names = FALSE)\nmetrics <- metric(\n  \"Celle analizzate\" = nrow(tab),\n  \"Lato della cella [m]\" = f(30 * k),\n  \"Media in granito [°]\" = f(pesata(\"granito\")),\n  \"Media in scisti [°]\" = f(pesata(\"scisti\")),\n  \"Differenza granito meno scisti [°]\" = f(pesata(\"granito\") - pesata(\"scisti\")),\n  \"Limite inferiore al 95%\" = f(ci[1]),\n  \"Limite superiore al 95%\" = f(ci[2]),\n  \"Blocchi del bootstrap\" = nb,\n  \"Media pesata per l’area [°]\" = f(sum(tab$v * tab$area) / sum(tab$area)),\n  \"Media semplice delle celle [°]\" = f(mean(tab$v)),\n  \"Area oltre 35° [%]\" = f(100 * sum(tab$area[tab$v > 35]) / sum(tab$area))\n)\ndata <- data.frame(x = tab$x, y = tab$y, zona = tab$zona, area = tab$area, valore = signif(tab$v, 4))\n\n# Carta della grandezza derivata con i confini fra le zone, tracciati fra celle vicine di zona diversa;\n# distribuzione per zona pesata con l'area; distribuzione bootstrap della differenza fra le due zone.\nhx <- if (ncol(V) > 1) abs(x_k[1, 2] - x_k[1, 1]) else 1\nhy <- if (nrow(V) > 1) abs(y_k[2, 1] - y_k[1, 1]) else 1\nlato <- which(zona_k[, -ncol(V), drop = FALSE] != zona_k[, -1, drop = FALSE], arr.ind = TRUE)\nsotto <- which(zona_k[-nrow(V), , drop = FALSE] != zona_k[-1, , drop = FALSE], arr.ind = TRUE)\nbordi <- rbind(\n  data.frame(x = x_k[lato] + hx / 2, xend = x_k[lato] + hx / 2,\n             y = y_k[lato] - hy / 2, yend = y_k[lato] + hy / 2),\n  data.frame(x = x_k[sotto] - hx / 2, xend = x_k[sotto] + hx / 2,\n             y = y_k[sotto] - hy / 2, yend = y_k[sotto] - hy / 2))\ng1 <- ggplot(tab, aes(x, y, fill = v)) + geom_raster() +\n  geom_segment(data = bordi, aes(x = x, y = y, xend = xend, yend = yend), colour = \"white\", linewidth = 0.5,\n               inherit.aes = FALSE) +\n  scale_fill_gradientn(colours = c(\"#153F56\", \"#298C9C\", \"#B8CDB2\", \"#F1D889\", \"#AD542F\"), name = NULL) +\n  labs(title = \"Pendenza dei versanti\",\n       subtitle = paste0(\"Cella di \", 30 * k, \" m · \",\n                         if (p$ordine == \"deriva\") \"derivata poi aggregata\" else \"aggregata poi derivata\"),\n       x = \"Est [m]\", y = \"Nord [m]\") +\n  theme(legend.position = \"right\", legend.key.height = unit(1.4, \"cm\"))\ng2 <- ggplot(tab, aes(v, colour = zona, weight = area / ave(area, zona, FUN = sum))) +\n  geom_density(linewidth = 1, bw = 1.2 * bw.nrd0(tab$v)) + scale_colour_manual(values = col_geo) +\n  labs(title = \"Distribuzione per zona\", subtitle = \"Densità pesata con l’area delle celle\",\n       x = \"Pendenza [°]\", y = \"Densità\")\ng3 <- ggplot(data.frame(d = boot), aes(d)) + geom_histogram(bins = 30, fill = col_geo[1], colour = \"#F5F6F3\") +\n  geom_vline(xintercept = ci, colour = col_geo[2], linetype = \"dashed\") +\n  labs(title = \"Bootstrap della differenza fra le zone\",\n       subtitle = paste(\"Blocchi di\", p$blocco, \"×\", p$blocco, \"celle ·\", nb, \"blocchi\"),\n       x = \"granito meno scisti [°]\", y = \"Repliche\")\nplots <- list(g1, g2, g3)\n",
+  "formula": "\\begin{gathered}\\bar v_Z=\\dfrac{\\sum_{i\\in Z}a_i\\,v_i}{\\sum_{i\\in Z}a_i}\\\\ \\theta=\\arctan\\sqrt{\\left(\\dfrac{\\partial z}{\\partial x}\\right)^{2}+\\left(\\dfrac{\\partial z}{\\partial y}\\right)^{2}},\\qquad N=\\dfrac{B_1-B_2}{B_1+B_2}\\end{gathered}",
+  "formulaExplanation": "La media di una zona Z pesa ogni cella con la sua area a_i. La pendenza θ deriva dal gradiente della quota, stimato con differenze centrate; l’indice normalizzato N confronta due bande B₁ e B₂ sulla stessa cella. Pendenza e indice sono funzioni non lineari dei valori delle celle: calcolarli prima o dopo l’aggregazione a celle più grandi produce in generale risultati diversi.",
+  "reading": "Con celle di [[Lato della cella [m]]] m l’analisi usa [[Celle analizzate]] celle. La media pesata per l’area vale [[Media in granito [°]]] in granito e [[Media in scisti [°]]] in scisti, in gradi; la differenza, [[Differenza granito meno scisti [°]]], ha intervallo bootstrap al 95% da [[Limite inferiore al 95%]] a [[Limite superiore al 95%]], con [[Blocchi del bootstrap]] blocchi di [[p.blocco]] celle di lato. Su tutta l’area la media pesata vale [[Media pesata per l’area [°]]] e la media semplice delle celle [[Media semplice delle celle [°]]]; quota dell’area oltre 35°: [[Area oltre 35° [%]]]%."
+}
