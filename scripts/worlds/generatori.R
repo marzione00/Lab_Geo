@@ -148,3 +148,24 @@ generatori$M05 <- function(g) {
   v <- sample(v)
   data.frame(misura = seq_along(v), valore = round(v, g$cifre))
 }
+
+# M06 · Due gruppi. 'disegno' = indipendente (gruppo A e B con media, deviazione standard, numerosità e una
+# frazione 'bassi' di valori di B spostati verso il basso) oppure appaiato (siti misurati con due metodi: il
+# secondo legge 'fattore' volte il primo, e nei siti 'speciali' legge 'fattore2' volte).
+generatori$M06 <- function(g) {
+  if (g$disegno == 'indipendente') {
+    a <- rnorm(g$n, g$media_a, g$sd_a)
+    b <- rnorm(g$n, g$media_b, g$sd_b)
+    k <- runif(g$n) < g$bassi
+    b[k] <- b[k] - runif(sum(k), g$salto_min, g$salto_max)
+    d <- data.frame(campione = sprintf('%s%02d', rep(c('A', 'B'), each = g$n), rep(seq_len(g$n), 2)),
+                    gruppo = rep(c(g$nome_a, g$nome_b), each = g$n), valore = round(pmax(c(a, b), g$minimo), g$cifre))
+    return(d[sample(nrow(d)), ])
+  }
+  vero <- 10^rnorm(g$n, log10(g$mediana), g$sd_log)
+  speciale <- seq_len(g$n) %in% sample(g$n, round(g$speciali * g$n))
+  a <- vero + rnorm(g$n, 0, g$errore_a)
+  b <- vero * ifelse(speciale, g$fattore2, g$fattore) + rnorm(g$n, 0, g$errore_b)
+  data.frame(sito = rep(sprintf('S%02d', seq_len(g$n)), 2), metodo = rep(c(g$nome_a, g$nome_b), each = g$n),
+             valore = round(c(a, b), g$cifre))
+}
