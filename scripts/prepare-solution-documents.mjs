@@ -51,5 +51,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
   }
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(cases));
-  console.log('Five downloadable worked solutions prepared.');
+  console.log(cases.length + ' downloadable worked solutions prepared.');
 }

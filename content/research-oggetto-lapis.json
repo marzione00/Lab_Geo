@@ -1,0 +1,101 @@
+{
+  "id": "oggetto-lapis",
+  "worldId": null,
+  "object": "asteroidi",
+  "synthetic": true,
+  "level": 2,
+  "title": "Le lacune di Kirkwood in un catalogo di semiassi",
+  "question": "Le lacune alle risonanze con il gigante dipendono dalla scelta delle classi dell’istogramma, o sono un deficit di asteroidi che un conteggio può misurare?",
+  "narrative": [
+    "Il catalogo contiene 3000 asteroidi della fascia di Lapis, estratti dalla stessa distribuzione dei semiassi che disegna la scena. Per ciascuno sono noti il semiasse maggiore, l’eccentricità, l’inclinazione e la distanza dalla stella in un istante qualsiasi. Daniel Kirkwood notò nel 1866 che i semiassi degli asteroidi conosciuti evitavano alcuni valori, quelli in cui il periodo orbitale è una frazione semplice del periodo di Giove.",
+    "Un istogramma dipende dalla larghezza delle classi: classi larghe nascondono una lacuna stretta, classi strette moltiplicano le fluttuazioni casuali. Per misurare una lacuna l’indagine confronta il numero di semiassi in una finestra centrata sulla risonanza con quello delle due bande laterali, che stimano quanti asteroidi ci sarebbero in assenza della risonanza.",
+    "La distanza istantanea dalla stella oscilla fra a(1 − e) e a(1 + e). Lo stesso conteggio applicato alle distanze mostra perché le lacune non compaiono in una fotografia della fascia, come nella vista della scena con le orbite reali."
+  ],
+  "prerequisites": [
+    "M03",
+    "M20"
+  ],
+  "preparation": "Istogrammi e scelta delle classi, distribuzione di Poisson per i conteggi, terza legge di Keplero.",
+  "steps": [
+    "Confronta l’istogramma dei semiassi con classi di 0,01 UA e di 0,04 UA e annota quali lacune restano visibili.",
+    "Scegli una risonanza, leggi il numero di semiassi nella finestra e quello atteso dalle bande laterali; ripeti con una finestra più larga.",
+    "Confronta lo stesso conteggio per le distanze istantanee e spiega la differenza."
+  ],
+  "limitations": [
+    "Catalogo sintetico: profondità e larghezza delle lacune sono quelle del modello della scena, scelte per essere visibili.",
+    "Il numero atteso dalle bande laterali presuppone una densità circa lineare attorno alla risonanza; alla risonanza 2:1, vicina al bordo esterno della fascia, la banda esterna lo sottostima.",
+    "La probabilità di Poisson tratta il numero atteso come noto e ignora l’incertezza del conteggio nelle bande laterali."
+  ],
+  "sources": [
+    {
+      "label": "NASA JPL · Asteroid Main-Belt Distribution",
+      "url": "https://ssd.jpl.nasa.gov/diagrams/mb_hist.html"
+    },
+    {
+      "label": "Kirkwood gap · Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Kirkwood_gap"
+    },
+    {
+      "label": "Recent arrivals to the main asteroid belt (arXiv 2207.07013)",
+      "url": "https://arxiv.org/pdf/2207.07013"
+    }
+  ],
+  "controls": [
+    {
+      "key": "risonanza",
+      "type": "select",
+      "label": "Risonanza con il gigante",
+      "value": "3:1",
+      "options": [
+        {
+          "value": "3:1",
+          "label": "3:1"
+        },
+        {
+          "value": "5:2",
+          "label": "5:2"
+        },
+        {
+          "value": "7:3",
+          "label": "7:3"
+        },
+        {
+          "value": "2:1",
+          "label": "2:1"
+        }
+      ]
+    },
+    {
+      "key": "finestra",
+      "type": "number",
+      "label": "Semiampiezza della finestra [UA]",
+      "value": 0.015,
+      "min": 0.005,
+      "max": 0.05,
+      "step": 0.005,
+      "help": "Le bande laterali hanno ciascuna la larghezza della finestra."
+    },
+    {
+      "key": "larghezza",
+      "type": "number",
+      "label": "Larghezza delle classi [UA]",
+      "value": 0.01,
+      "min": 0.002,
+      "max": 0.05,
+      "step": 0.002
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Posizioni delle risonanze di moto medio con il gigante a 5,2 UA: a = a_G (q/p)^(2/3).\ngiant <- 5.2\nres <- data.frame(risonanza = c(\"3:1\", \"5:2\", \"7:3\", \"2:1\"), p = c(3, 5, 7, 2), q = c(1, 2, 3, 1))\nres$a <- giant * (res$q / res$p)^(2 / 3)\na0 <- res$a[res$risonanza == p$risonanza]\n\n# Conteggio nella finestra centrata sulla risonanza e nelle due bande laterali,\n# ciascuna larga quanto la finestra; la loro media stima il conteggio senza risonanza.\nconta <- function(x, centro, w) {\n  dentro <- sum(abs(x - centro) <= w)\n  lati <- sum(x >= centro - 3 * w & x < centro - w) + sum(x > centro + w & x <= centro + 3 * w)\n  c(osservati = dentro, attesi = lati / 2)\n}\ntabella <- do.call(rbind, lapply(seq_len(nrow(res)), function(k) {\n  sa <- conta(observations$a_UA, res$a[k], p$finestra)\n  sr <- conta(observations$r_UA, res$a[k], p$finestra)\n  data.frame(risonanza = res$risonanza[k], a_UA = round(res$a[k], 3),\n             osservati_a = sa[[\"osservati\"]], attesi_a = sa[[\"attesi\"]],\n             p_a = ppois(sa[[\"osservati\"]], sa[[\"attesi\"]]),\n             osservati_r = sr[[\"osservati\"]], attesi_r = sr[[\"attesi\"]])\n}))\ndata <- tabella\nriga <- tabella[tabella$risonanza == p$risonanza, ]\nmetrics <- metric(\n  \"Asteroidi nel catalogo\" = nrow(observations),\n  \"Semiasse della risonanza [UA]\" = f(a0, 4),\n  \"Semiassi nella finestra\" = riga$osservati_a,\n  \"Attesi dalle bande laterali\" = f(riga$attesi_a),\n  \"Probabilità di Poisson di un valore così basso\" = format(riga$p_a, digits = 3),\n  \"Distanze istantanee nella finestra\" = riga$osservati_r,\n  \"Attese dalle bande laterali (distanze)\" = f(riga$attesi_r)\n)\n\n# Istogrammi con la stessa larghezza delle classi per il semiasse e per la distanza istantanea.\nlungo <- rbind(data.frame(valore = observations$a_UA, grandezza = \"Semiasse maggiore a\"),\n               data.frame(valore = observations$r_UA, grandezza = \"Distanza istantanea r\"))\nlungo$grandezza <- factor(lungo$grandezza, levels = c(\"Semiasse maggiore a\", \"Distanza istantanea r\"))\ng1 <- ggplot(lungo, aes(x = valore)) +\n  geom_histogram(binwidth = p$larghezza, boundary = 1.9, fill = col_geo[1], colour = NA) +\n  geom_vline(data = res, aes(xintercept = a), linetype = 2, colour = col_geo[2]) +\n  facet_wrap(~grandezza, ncol = 1) + coord_cartesian(xlim = c(1.9, 4.3)) +\n  labs(title = \"Semiassi e distanze degli asteroidi di Lapis\",\n       subtitle = paste0(\"Classi di \", format(p$larghezza, decimal.mark = \",\"),\n                         \" UA; tratteggio: risonanze con il gigante\"),\n       x = \"UA\", y = \"Asteroidi per classe\")\n\n# Ingrandimento della risonanza scelta: finestra centrale ombreggiata e bande laterali.\nvicini <- observations[abs(observations$a_UA - a0) <= 4 * p$finestra, ]\ng2 <- ggplot(vicini, aes(x = a_UA)) +\n  annotate(\"rect\", xmin = a0 - p$finestra, xmax = a0 + p$finestra,\n           ymin = -Inf, ymax = Inf, fill = col_geo[2], alpha = 0.12) +\n  geom_histogram(binwidth = p$finestra / 4, boundary = a0, fill = col_geo[1], colour = NA) +\n  geom_vline(xintercept = a0, linetype = 2, colour = col_geo[2]) +\n  labs(title = paste(\"Risonanza\", p$risonanza, \"con il gigante\"),\n       subtitle = paste0(\"Finestra di semiampiezza \", format(p$finestra, decimal.mark = \",\"),\n                         \" UA (ombreggiata) e bande laterali\"),\n       x = \"Semiasse maggiore [UA]\", y = \"Asteroidi per classe\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}\\hat N_0=\\tfrac12\\,(N_-+N_+)\\\\ P(N\\le n_0)=\\sum_{k=0}^{n_0}\\frac{\\hat N_0^{\\,k}\\,e^{-\\hat N_0}}{k!}\\end{gathered}",
+  "formulaExplanation": "N₋ e N₊ contano i semiassi nelle due bande laterali, larghe ciascuna quanto la finestra; la loro media stima il conteggio in assenza della risonanza. n₀ è il numero osservato nella finestra, e la probabilità di Poisson dice quanto sarebbe raro un valore così basso se la densità fosse continua."
+}

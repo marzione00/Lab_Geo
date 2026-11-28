@@ -1,0 +1,179 @@
+La massa di Erebo da un’orbita stellare
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Ricavare una massa da un’orbita richiede tre passaggi: un modello che dagli elementi orbitali prevede le posizioni sul cielo, una stima degli elementi con i minimi quadrati pesati, e la propagazione delle incertezze fino alla massa. La soluzione mostra anche che la precisione della massa dipende da una grandezza esterna all’orbita, la distanza, che entra al cubo.
+
+
+
+SUGGERIMENTI
+
+1. Nella funzione posizione, quale istruzione risolve l’equazione di Keplero E − e sin E = M?
+
+2. Perché la funzione chi2 divide ogni scarto per l’errore della sua epoca? Che peso hanno le epoche del 2020 rispetto a quelle del 1996?
+
+3. Se la distanza aumenta del 10%, di quanto cambia la massa, a parità di semiasse angolare e periodo?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Selezionare le epoche
+
+Il controllo dell’ultimo anno permette di simulare un’analisi fatta prima della fine delle osservazioni. Con meno di 8 epoche, cioè 16 coordinate per 7 parametri, la stima non è affidabile e il codice si ferma.
+
+
+
+# Epoche fino all’anno scelto; posizioni in millisecondi d’arco rispetto a Erebo.
+sel <- observations[observations$anno <= p$fine, ]
+stopifnot(nrow(sel) >= 8)
+
+
+
+Con il valore iniziale del controllo, 2026, si usano tutte le 40 epoche; fermando le osservazioni al 2004 ne restano 9.
+
+
+
+2. Prevedere le posizioni
+
+posizione calcola l’anomalia media M dall’epoca del pericentro, risolve l’equazione di Keplero con 40 passi del metodo di Newton e ottiene le coordinate nel piano dell’orbita, X e Y. Le costanti di Thiele-Innes, combinazioni dei tre angoli, proiettano l’orbita sul cielo: il risultato è lo spostamento verso est e verso nord in millisecondi d’arco. chi2 somma i quadrati degli scarti normalizzati dagli errori.
+
+
+
+# Posizione sul cielo per i sette elementi orbitali (periodo, eccentricità, semiasse,
+# inclinazione, nodo, argomento del pericentro, epoca del pericentro):
+# equazione di Keplero con il metodo di Newton e costanti di Thiele-Innes.
+posizione <- function(el, t) {
+  P <- el[1]; e <- el[2]; a <- el[3]; rad <- el[4:6] * pi / 180
+  M <- 2 * pi * (t - el[7]) / P
+  E <- M
+  for (k in 1:40) E <- E - (E - e * sin(E) - M) / (1 - e * cos(E))
+  X <- cos(E) - e; Y <- sqrt(1 - e^2) * sin(E)
+  ci <- cos(rad[1]); cn <- cos(rad[2]); sn <- sin(rad[2]); cw <- cos(rad[3]); sw <- sin(rad[3])
+  cbind(est = a * ((cw * sn + sw * cn * ci) * X + (-sw * sn + cw * cn * ci) * Y),
+        nord = a * ((cw * cn - sw * sn * ci) * X + (-sw * cn - cw * sn * ci) * Y))
+}
+chi2 <- function(el) {
+  q <- posizione(el, sel$anno)
+  sum(((q[, 1] - sel$est_mas)^2 + (q[, 2] - sel$nord_mas)^2) / sel$errore_mas^2)
+}
+
+
+
+La funzione restituisce una matrice con due colonne, est e nord, una riga per epoca: la stessa forma delle colonne del campione.
+
+
+
+3. Stimare l’orbita
+
+optim minimizza il chi quadrato con il metodo L-BFGS-B, che rispetta limiti inferiori e superiori su ciascun parametro, partendo da valori approssimati letti dal grafico delle posizioni. optimHess calcola la curvatura della funzione nel minimo: metà della matrice delle derivate seconde, invertita, è la matrice di covarianza dei parametri. Il vettore scala, passato come parscale, comunica a optim la scala di variazione di ciascun elemento: periodo ed epoca del pericentro si determinano al centesimo di anno, l’eccentricità al millesimo, angoli e semiasse al decimo. Senza questa indicazione, con i dati fino al 2018, l’algoritmo si arresta a un chi quadrato di 83,9, lontano dal minimo di 23,4.
+
+
+
+# Minimi quadrati pesati con vincoli sui parametri, da valori iniziali approssimati;
+# la covarianza dei parametri viene dall’inversa della curvatura nel minimo.
+# parscale indica la scala di variazione di ciascun parametro: con elementi che si
+# determinano a precisioni diverse di cento volte, l’ottimizzatore ne ha bisogno per arrivare al minimo.
+inizio <- c(15, 0.8, 110, 130, 220, 60, 2002.5)
+basso <- c(10, 0.5, 50, 90, 150, 0, 2000)
+alto <- c(25, 0.98, 200, 180, 300, 180, 2006)
+scala <- c(0.01, 0.001, 0.1, 0.1, 0.1, 0.1, 0.01)
+fit <- optim(inizio, chi2, method = "L-BFGS-B", lower = basso, upper = alto,
+             control = list(maxit = 2000, parscale = scala))
+cov <- solve(optimHess(fit$par, chi2) / 2)
+se <- sqrt(diag(cov))
+
+
+
+Con tutte le epoche il periodo vale 16,054 anni con errore 0,004, l’eccentricità 0,8852 con errore 0,0002 e il semiasse 126,22 mas con errore 0,12.
+
+
+
+4. Dalla geometria alla massa
+
+Il semiasse in unità astronomiche è il semiasse in secondi d’arco moltiplicato per la distanza in parsec: è la definizione di parsec. La terza legge di Keplero in UA, anni e masse solari dà M = a³/P². L’errore relativo dovuto all’orbita combina quelli di a e P con la loro covarianza; quello dovuto alla distanza è 3 volte l’errore relativo di D, qui di 0,1 kpc.
+
+
+
+# Massa dalla terza legge di Keplero: a in UA = a in secondi d’arco per la distanza in parsec.
+D <- p$distanza * 1000
+aAU <- fit$par[3] / 1000 * D
+massa <- aAU^3 / fit$par[1]^2
+rel_orbita <- sqrt(9 * (se[3] / fit$par[3])^2 + 4 * (se[1] / fit$par[1])^2 -
+                     12 * cov[1, 3] / (fit$par[1] * fit$par[3]))
+rel_distanza <- 3 * 0.1 / p$distanza
+elementi <- c("periodo_anni", "eccentricita", "semiasse_mas", "inclinazione_gradi",
+              "nodo_gradi", "pericentro_gradi", "anno_pericentro")
+data <- data.frame(elemento = elementi, stima = fit$par, errore = se)
+metrics <- metric(
+  "Epoche usate" = nrow(sel),
+  "Periodo [anni]" = paste(f(fit$par[1], 5), "±", f(se[1], 2)),
+  "Eccentricità" = paste(f(fit$par[2], 4), "±", f(se[2], 2)),
+  "Semiasse [mas]" = paste(f(fit$par[3], 5), "±", f(se[3], 2)),
+  "Massa [milioni di masse solari]" = f(massa / 1e6, 4),
+  "Errore relativo dall’orbita" = f(rel_orbita, 2),
+  "Errore relativo da 0,1 kpc di distanza" = f(rel_distanza, 2),
+  "Chi quadrato ridotto" = f(fit$value / (2 * nrow(sel) - 7))
+)
+
+
+
+A 8,2 kpc la massa vale 4,302 milioni di masse solari, con un errore relativo dall’orbita di 0,3% e dalla distanza di 3,7%: la scheda della scena riporta 4,3 milioni.
+
+
+
+5. Controllare l’adattamento
+
+Il primo grafico riporta le posizioni e l’orbita stimata, con l’est verso sinistra come nelle carte del cielo e Erebo nell’origine; il secondo i residui divisi per l’errore. Residui senza struttura e per lo più fra −2 e 2 indicano un modello adeguato.
+
+
+
+# Orbita stimata sul cielo (est verso sinistra, come nelle carte celesti) e residui per epoca.
+curva <- as.data.frame(posizione(fit$par, seq(fit$par[7], fit$par[7] + fit$par[1], length.out = 400)))
+g1 <- ggplot(sel, aes(x = est_mas, y = nord_mas)) +
+  geom_path(data = curva, aes(x = est, y = nord), colour = col_geo[2]) +
+  geom_point(colour = col_geo[1], size = 2, alpha = 0.75) +
+  annotate("point", x = 0, y = 0, shape = 3, size = 4) +
+  scale_x_reverse(breaks = seq(-100, 100, 50)) + coord_equal() +
+  labs(title = "Orbita della stella attorno a Erebo", subtitle = paste("Epoche fino al", p$fine),
+       x = "Est [mas]", y = "Nord [mas]")
+pos <- posizione(fit$par, sel$anno)
+residui <- data.frame(anno = rep(sel$anno, 2),
+                      residuo = c(sel$est_mas - pos[, 1], sel$nord_mas - pos[, 2]) / rep(sel$errore_mas, 2),
+                      coordinata = rep(c("Est", "Nord"), each = nrow(sel)))
+g2 <- ggplot(residui, aes(x = anno, y = residuo, colour = coordinata)) +
+  geom_hline(yintercept = 0, colour = "grey50") + geom_point(size = 1.8) +
+  scale_colour_manual(values = col_geo[c(1, 3)]) +
+  labs(title = "Residui normalizzati", subtitle = "Residuo diviso per l’errore di ciascuna coordinata",
+       x = "Anno", y = "Residuo / errore", colour = NULL)
+plots <- list(g1, g2)
+
+
+
+I residui normalizzati stanno quasi tutti fra −2 e 2, e il chi quadrato ridotto vale 0,66: il modello kepleriano descrive le posizioni entro gli errori.
+
+
+
+INTERPRETAZIONE
+
+Con 40 epoche dal 1995 al 2025 l’orbita è determinata con precisione: periodo 16,054 ± 0,004 anni, eccentricità 0,8852 ± 0,0002, semiasse 126,22 ± 0,12 millisecondi d’arco. A 8,2 kpc la massa vale 4,30 milioni di masse solari, il valore del modello della scena, con un errore relativo dall’orbita di appena lo 0,3%. Limitando le osservazioni al 2004 l’errore relativo sale al 5,6%, perché periodo e semiasse sono meno vincolati prima di un secondo passaggio al pericentro.
+
+L’errore dovuto alla distanza domina: 0,1 kpc di incertezza su 8,2 producono il 3,7% sulla massa, dieci volte quello dell’orbita. Con una distanza di 9 kpc la stessa orbita dà 5,69 milioni di masse solari. Per questo le analisi reali stimano la distanza insieme all’orbita, usando le velocità radiali che misurano la stessa orbita in chilometri al secondo e fissano la scala fisica.
+
+
+
+Una stima bayesiana con un algoritmo di Metropolis, come nel modulo M21, darebbe la distribuzione a posteriori degli elementi orbitali e della massa senza affidarsi all’approssimazione locale della curvatura.
+
+Il bootstrap dei residui, ricampionati e aggiunti all’orbita stimata, fornisce errori dei parametri che non dipendono dalla forma quadratica del minimo.
+
+
+
+LIMITI E CONTROLLI
+
+Valori iniziali lontani dalla soluzione possono portare optim in un minimo locale, per esempio con l’orbita percorsa nel verso opposto: controlla sempre il grafico dell’orbita.
+
+Il codice di convergenza 0 di optim indica che l’algoritmo si è fermato secondo i suoi criteri: confronta il chi quadrato con i gradi di libertà e ripeti la stima partendo dalla soluzione trovata.
+
+Ignorare la covarianza fra periodo e semiasse altera l’errore della massa; le due grandezze sono stimate dalle stesse posizioni.

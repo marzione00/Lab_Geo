@@ -1,0 +1,133 @@
+Cronometrare gli impulsi di Faro
+
+GeoStat Lab · Marzio De Corato
+
+
+
+La temporizzazione delle pulsar è una regressione: il numero di ciascun impulso, noto dalla connessione di fase, è il risultato di una rotazione che rallenta, e i tempi di arrivo misurati con errori di decine di microsecondi permettono di stimare la frequenza e la sua derivata con grande precisione. La soluzione adatta polinomi di grado crescente, converte i coefficienti in grandezze fisiche e usa i residui per giudicare il modello.
+
+
+
+SUGGERIMENTI
+
+1. Perché i pesi sono l’inverso del quadrato dell’errore? Che cosa succede a un tempo di arrivo con errore doppio?
+
+2. Il tempo è diviso per 10⁷: come cambiano di conseguenza i coefficienti di primo e di secondo grado?
+
+3. Un chi quadrato ridotto vicino a 1 indica residui compatibili con l’errore di misura. Che cosa indica un valore di 20?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Selezionare e scalare
+
+Il codice conserva le epoche entro la durata scelta e ne esprime i tempi di arrivo in unità di 10⁷ secondi: senza questo cambio di scala i termini t² arriverebbero a 4·10¹⁵ e il calcolo dei minimi quadrati perderebbe precisione. I pesi sono l’inverso della varianza di ciascun tempo di arrivo, in secondi al quadrato.
+
+
+
+# Selezione delle epoche entro la durata scelta; il tempo è espresso in unità di 10^7 secondi.
+sel <- observations[observations$giorno <= p$giorni, ]
+stopifnot(nrow(sel) >= 6)
+t <- sel$toa_s / 1e7
+w <- 1 / (sel$errore_us * 1e-6)^2
+
+
+
+Con la durata iniziale di 730 giorni il modello usa tutti i 90 tempi di arrivo.
+
+
+
+2. Adattare il modello della fase
+
+Il numero dell’impulso è la fase di rotazione in giri. poly(t, grado, raw = TRUE) costruisce le potenze del tempo e lm stima i coefficienti con i pesi. Il coefficiente lineare, diviso per 10⁷, è la frequenza ν in hertz; il doppio del coefficiente quadratico, diviso per 10¹⁴, è la sua derivata. I residui in giri, divisi per ν, diventano secondi.
+
+
+
+# Modello di fase: numero dell’impulso come polinomio del tempo, pesato con l’inverso della varianza.
+grado <- c(lineare = 1, quadratico = 2, cubico = 3)[[p$modello]]
+fit <- lm(sel$impulso ~ poly(t, grado, raw = TRUE), weights = w)
+b <- coef(fit)
+nu <- b[[2]] / 1e7
+nudot <- if (grado >= 2) 2 * b[[3]] / 1e14 else 0
+residui_us <- residuals(fit) / nu * 1e6
+
+
+
+Con il modello quadratico la frequenza vale 25 Hz e la sua derivata −3,1·10⁻¹⁰ Hz/s; con il modello lineare la derivata è assente e lo scarto quadratico medio dei residui sale a 1,9·10⁹ µs, circa mezz’ora.
+
+
+
+3. Dalle frequenze alle grandezze fisiche
+
+Periodo e frequenza sono inversi, e la derivata del periodo è −ν̇/ν². L’età caratteristica P/(2Ṗ) è il tempo che servirebbe a rallentare fino al periodo attuale partendo da una rotazione molto più rapida, con frenamento da dipolo magnetico. Il campo di dipolo 3,2·10¹⁹ (PṖ)^(1/2) gauss segue dalla stessa ipotesi. Il chi quadrato ridotto confronta i residui con gli errori dichiarati.
+
+
+
+# Grandezze fisiche dai parametri di rotazione: periodo, sua derivata,
+# età caratteristica e campo di dipolo magnetico.
+P <- 1 / nu
+Pdot <- -nudot / nu^2
+chi2 <- sum((residui_us / sel$errore_us)^2) / (nrow(sel) - grado - 1)
+data <- data.frame(giorno = sel$giorno, residuo_us = residui_us, errore_us = sel$errore_us)
+metrics <- metric(
+  "Tempi di arrivo usati" = nrow(sel),
+  "Periodo [ms]" = format(P * 1e3, digits = 12),
+  "Derivata del periodo" = if (grado >= 2) formatC(Pdot, format = "e", digits = 3) else "non stimata",
+  "Età caratteristica [anni]" = if (grado >= 2) f(P / (2 * Pdot) / 3.15576e7) else "non stimata",
+  "Campo di dipolo [G]" = if (grado >= 2) format(3.2e19 * sqrt(P * Pdot), digits = 3) else "non stimato",
+  "Scarto quadratico medio dei residui [µs]" = format(sqrt(mean(residui_us^2)), digits = 3),
+  "Chi quadrato ridotto" = format(chi2, digits = 3)
+)
+
+
+
+Periodo 40 ms, derivata 5,000·10⁻¹³, età caratteristica 1268 anni e campo di 4,53·10¹² G: gli stessi valori della scheda della scena. Lo scarto quadratico medio dei residui vale 99,6 µs e il chi quadrato ridotto 19,7.
+
+
+
+4. Leggere i residui
+
+Il primo grafico riporta i residui con le barre d’errore in funzione del giorno; il secondo la distribuzione dei residui divisi per il loro errore, che per un modello corretto dovrebbe somigliare a una normale standard. Una struttura lenta nei residui indica un effetto che il polinomio non descrive.
+
+
+
+# Residui di temporizzazione con le barre d’errore di misura e loro distribuzione normalizzata.
+g1 <- ggplot(data, aes(x = giorno, y = residuo_us)) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_errorbar(aes(ymin = residuo_us - errore_us, ymax = residuo_us + errore_us),
+                colour = col_geo[1], width = 0) +
+  geom_point(colour = col_geo[1], size = 1.8) +
+  labs(title = "Residui di temporizzazione", subtitle = paste("Modello", p$modello, "della fase"),
+       x = "Giorno dall’epoca di riferimento", y = "Residuo [microsecondi]")
+g2 <- ggplot(data, aes(x = residuo_us / errore_us)) +
+  geom_histogram(bins = 15, fill = col_geo[1], colour = NA) +
+  labs(title = "Residui normalizzati", subtitle = "Residuo diviso per l’incertezza di misura",
+       x = "Residuo / errore", y = "Tempi di arrivo")
+plots <- list(g1, g2)
+
+
+
+I residui del modello quadratico oscillano lentamente fra −200 e +200 µs, molto oltre le barre d’errore: la traccia del rumore di temporizzazione.
+
+
+
+INTERPRETAZIONE
+
+Il modello quadratico ritrova i parametri di rotazione di Faro: periodo di 40 ms, derivata 5,0·10⁻¹³, età caratteristica di 1268 anni e campo di dipolo di 4,5·10¹² G. Il rallentamento è enorme rispetto all’errore di misura: già in 120 giorni, con 14 tempi di arrivo, la derivata del periodo è determinata e il chi quadrato ridotto vale 2,2.
+
+Su due anni lo scarto quadratico medio dei residui sale a 99,6 µs, contro errori di misura fra 10 e 40 µs, e il chi quadrato ridotto vale 19,7. Il termine cubico lo riduce soltanto a 18,4: i residui contengono una componente lenta e irregolare, il rumore di temporizzazione, che nessun polinomio di grado basso assorbe. Le stime dei parametri restano corrette, ma i loro errori nominali, calcolati come se i residui fossero indipendenti, sono troppo piccoli.
+
+
+
+Nelle analisi reali il rumore di temporizzazione si descrive con un processo stocastico a bassa frequenza, stimato insieme ai parametri della rotazione, al posto di un polinomio di grado crescente.
+
+Stimare frequenza e derivata su intervalli brevi e successivi mostra se la derivata cambia nel tempo, per esempio dopo un glitch, un salto improvviso della frequenza.
+
+
+
+LIMITI E CONTROLLI
+
+Aumentare il grado del polinomio fino a rendere bianchi i residui assorbe il rumore nei coefficienti e altera il significato fisico dei termini di ordine alto.
+
+L’età caratteristica è un ordine di grandezza: per pulsar con un periodo iniziale vicino a quello attuale sovrastima l’età vera.

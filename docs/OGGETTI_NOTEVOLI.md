@@ -46,6 +46,18 @@ Il livello dipende dal rasterizzatore e dal dispositivo: i rasterizzatori softwa
 
 **Superfici.** `scripts/bake-objects.py` genera per sintesi spettrale periodica le texture `assets/space/objects/regolite` e `nucleo` in 4096 × 4096 e 2048 × 2048 pixel: RGB contiene l’albedo, alfa un campo di quota usato per il rilievo. Le superfici si ripetono senza giunture e sono proiettate lungo i tre assi. L’asteroide e il nucleo sono icosaedri suddivisi sette volte, deformati da rumore a più scale e da crateri con distribuzione N(>r) ∝ r⁻²; le ombre usano una mappa di profondità con filtro a 25 campioni. La nana rossa è l’equipotenziale critica del potenziale di Roche, cercata per bisezione lungo ogni direzione.
 
+## Casi di studio statistici
+
+Sotto ogni scena la sezione «Dalla scena ai dati» propone un’indagine in R su osservazioni sintetiche generate dallo stesso modello fisico. `scripts/objects/casi-studio.mjs` carica `src/objects-model.js`, usa un generatore pseudo-casuale con seme fisso per ciascun oggetto e scrive `assets/research/oggetto-<nome>/data.csv`, con la provenienza in `provenance.json`. Il confronto fra la stima e il valore del modello rende verificabile ogni passaggio dell’analisi.
+
+- **Lapis.** I semiassi di 3000 asteroidi seguono `beltDensity`; eccentricità e inclinazione seguono distribuzioni di Rayleigh. Con i parametri iniziali la finestra di ±0,015 UA attorno alla risonanza 3:1 contiene 12 semiassi contro 63 attesi dalle bande laterali; le distanze istantanee nella stessa finestra sono 69 contro 75 attese, perché l’eccentricità riempie la lacuna.
+- **Diade.** Quattro notti di fotometria con cadenza di 0,05 ore campionano `eclipseCurve`, con il 15% di misure mancanti, fluttuazioni autoregressive del disco e rumore bianco. Il periodogramma con quattro armoniche stima 3,201 ore; con una sola armonica il massimo cade a 1,599 ore, metà del periodo.
+- **Faro.** Novanta tempi di arrivo in due anni seguono la rotazione a 25 Hz con Ṗ = 5·10⁻¹³ e una passeggiata casuale della frequenza, il rumore di temporizzazione. Il modello quadratico della fase ritrova periodo, derivata, età caratteristica di 1268 anni e campo di 4,53·10¹² G; i residui, con chi quadrato ridotto 19,7, conservano la traccia del rumore.
+- **Clio.** Centosessanta magnitudini totali lungo un passaggio al perielio, con l’osservatore su un’orbita circolare di 1 UA e un limite di elongazione di 40 gradi. Entro 3 UA la regressione stima n = 3,92, con intervallo al 95% da 3,75 a 4,09, contro n = 4 del generatore; estendendo la selezione al nucleo inattivo la stima sale a 7,2.
+- **Erebo.** Quaranta posizioni astrometriche di una stella con periodo di 16,05 anni ed eccentricità 0,885, con incertezze di 3, 0,8 e 0,1 millisecondi d’arco in tre periodi strumentali. L’adattamento kepleriano dei sette elementi restituisce una massa di 4,302 milioni di masse solari con un errore relativo dall’orbita dello 0,3%, mentre 0,1 kpc di incertezza sulla distanza producono il 3,7%.
+
+`scripts/check-research.R` esegue ogni caso sui valori iniziali ed estremi dei controlli, 185 combinazioni in tutto. I dati sintetici permettono di conoscere la risposta e di misurare l’effetto delle scelte di analisi; le osservazioni reali corrispondenti sono descritte nelle fonti di ciascun caso.
+
 ## File
 
 | File | Responsabilità |
@@ -58,6 +70,7 @@ Il livello dipende dal rasterizzatore e dal dispositivo: i rasterizzatori softwa
 | `src/objects-blackhole.js`, `objects-pulsar.js`, `objects-belt.js`, `objects-comet.js`, `objects-binary.js` | Le cinque scene |
 | `src/objects.js`, `src/objects-texts.js`, `src/objects.css` | Pagine, testi, figure e stile |
 | `scripts/bake-objects.py` | Texture della regolite e della crosta cometaria |
+| `scripts/objects/casi-studio.mjs`, `content/research-oggetto-*.json` | Osservazioni sintetiche e metadati dei casi di studio |
 
 La build unisce motore e scene in `assets/objects-scenes.js`, caricato con SRI alla prima visita di una pagina degli oggetti.
 

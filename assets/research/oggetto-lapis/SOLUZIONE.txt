@@ -1,0 +1,148 @@
+Le lacune di Kirkwood in un catalogo di semiassi
+
+GeoStat Lab · Marzio De Corato
+
+
+
+Un istogramma mostra una lacuna soltanto se le classi sono abbastanza strette da risolverla e abbastanza piene da distinguerla dalle fluttuazioni. La soluzione separa quindi la rappresentazione, che dipende dalla larghezza delle classi, dalla misura, un conteggio in una finestra confrontato con le bande vicine, e applica la stessa misura alle distanze istantanee per capire che cosa vede una fotografia della fascia.
+
+
+
+SUGGERIMENTI
+
+1. Calcola a mano la posizione della risonanza 3:1 con la terza legge di Keplero: a = 5,2 · (1/3)^(2/3). Coincide con la linea tratteggiata?
+
+2. Nella funzione conta, controlla che le due bande laterali abbiano insieme una larghezza doppia della finestra: per questo il loro conteggio va diviso per due.
+
+3. Prima di interpretare la probabilità di Poisson, guarda il secondo grafico: le bande laterali hanno una densità circa costante, o la fascia finisce vicino alla risonanza?
+
+
+
+SOLUZIONE GUIDATA
+
+1. Collocare le risonanze
+
+Un asteroide in risonanza p:q compie p orbite mentre il gigante ne compie q. La terza legge di Keplero lega periodo e semiasse, P ∝ a^(3/2), quindi il rapporto dei periodi q/p corrisponde a un rapporto dei semiassi (q/p)^(2/3). La tabella res contiene le quattro risonanze del modello, e a0 è quella scelta con il controllo.
+
+
+
+# Posizioni delle risonanze di moto medio con il gigante a 5,2 UA: a = a_G (q/p)^(2/3).
+giant <- 5.2
+res <- data.frame(risonanza = c("3:1", "5:2", "7:3", "2:1"), p = c(3, 5, 7, 2), q = c(1, 2, 3, 1))
+res$a <- giant * (res$q / res$p)^(2 / 3)
+a0 <- res$a[res$risonanza == p$risonanza]
+
+
+
+La risonanza 3:1 cade a 2,500 UA, la 5:2 a 2,823, la 7:3 a 2,956 e la 2:1 a 3,276: gli stessi valori riportati nella scheda della scena.
+
+
+
+2. Contare nella finestra e nelle bande
+
+La funzione conta somma i valori entro la semiampiezza w dalla risonanza e quelli nelle due bande laterali, da 3w a w prima e da w a 3w dopo. Se la densità variasse linearmente, la media delle due bande stimerebbe il conteggio della finestra in assenza della risonanza. ppois calcola la probabilità di osservare un conteggio uguale o inferiore a quello della finestra se il numero atteso fosse quello delle bande. Lo stesso conteggio è ripetuto per le distanze istantanee r.
+
+
+
+# Conteggio nella finestra centrata sulla risonanza e nelle due bande laterali,
+# ciascuna larga quanto la finestra; la loro media stima il conteggio senza risonanza.
+conta <- function(x, centro, w) {
+  dentro <- sum(abs(x - centro) <= w)
+  lati <- sum(x >= centro - 3 * w & x < centro - w) + sum(x > centro + w & x <= centro + 3 * w)
+  c(osservati = dentro, attesi = lati / 2)
+}
+tabella <- do.call(rbind, lapply(seq_len(nrow(res)), function(k) {
+  sa <- conta(observations$a_UA, res$a[k], p$finestra)
+  sr <- conta(observations$r_UA, res$a[k], p$finestra)
+  data.frame(risonanza = res$risonanza[k], a_UA = round(res$a[k], 3),
+             osservati_a = sa[["osservati"]], attesi_a = sa[["attesi"]],
+             p_a = ppois(sa[["osservati"]], sa[["attesi"]]),
+             osservati_r = sr[["osservati"]], attesi_r = sr[["attesi"]])
+}))
+data <- tabella
+riga <- tabella[tabella$risonanza == p$risonanza, ]
+metrics <- metric(
+  "Asteroidi nel catalogo" = nrow(observations),
+  "Semiasse della risonanza [UA]" = f(a0, 4),
+  "Semiassi nella finestra" = riga$osservati_a,
+  "Attesi dalle bande laterali" = f(riga$attesi_a),
+  "Probabilità di Poisson di un valore così basso" = format(riga$p_a, digits = 3),
+  "Distanze istantanee nella finestra" = riga$osservati_r,
+  "Attese dalle bande laterali (distanze)" = f(riga$attesi_r)
+)
+
+
+
+Con finestra di 0,015 UA attorno alla 3:1 si contano 12 semiassi contro 63 attesi, una probabilità di Poisson di 4,4 · 10⁻¹⁵. Per le distanze istantanee la stessa finestra contiene 69 asteroidi contro 75 attesi.
+
+
+
+3. Rappresentare semiassi e distanze
+
+I due istogrammi usano la stessa larghezza delle classi e lo stesso confine di partenza, 1,9 UA, così le differenze dipendono soltanto dalla grandezza rappresentata. Le linee tratteggiate segnano le risonanze. Il pannello del semiasse mostra le lacune e il gruppo di Hilda attorno a 3,97 UA; quello della distanza è continuo.
+
+
+
+# Istogrammi con la stessa larghezza delle classi per il semiasse e per la distanza istantanea.
+lungo <- rbind(data.frame(valore = observations$a_UA, grandezza = "Semiasse maggiore a"),
+               data.frame(valore = observations$r_UA, grandezza = "Distanza istantanea r"))
+lungo$grandezza <- factor(lungo$grandezza, levels = c("Semiasse maggiore a", "Distanza istantanea r"))
+g1 <- ggplot(lungo, aes(x = valore)) +
+  geom_histogram(binwidth = p$larghezza, boundary = 1.9, fill = col_geo[1], colour = NA) +
+  geom_vline(data = res, aes(xintercept = a), linetype = 2, colour = col_geo[2]) +
+  facet_wrap(~grandezza, ncol = 1) + coord_cartesian(xlim = c(1.9, 4.3)) +
+  labs(title = "Semiassi e distanze degli asteroidi di Lapis",
+       subtitle = paste0("Classi di ", format(p$larghezza, decimal.mark = ","),
+                         " UA; tratteggio: risonanze con il gigante"),
+       x = "UA", y = "Asteroidi per classe")
+
+
+
+Con classi di 0,01 UA le quattro lacune sono visibili nei semiassi. Allargando le classi a 0,05 UA, il massimo del controllo, la lacuna 7:3, la più stretta, si riduce a una flessione di 122 asteroidi contro 141 e 135 nelle classi vicine, poco distinguibile dalle fluttuazioni.
+
+
+
+4. Ingrandire la risonanza scelta
+
+Il secondo grafico mostra soltanto i semiassi entro quattro semiampiezze dalla risonanza, con classi di un quarto della semiampiezza. La finestra ombreggiata è la zona contata; le bande laterali sono le zone non ombreggiate di uguale larghezza su ciascun lato. Il grafico serve a controllare l’ipotesi di densità circa costante su cui si basa il conteggio atteso.
+
+
+
+# Ingrandimento della risonanza scelta: finestra centrale ombreggiata e bande laterali.
+vicini <- observations[abs(observations$a_UA - a0) <= 4 * p$finestra, ]
+g2 <- ggplot(vicini, aes(x = a_UA)) +
+  annotate("rect", xmin = a0 - p$finestra, xmax = a0 + p$finestra,
+           ymin = -Inf, ymax = Inf, fill = col_geo[2], alpha = 0.12) +
+  geom_histogram(binwidth = p$finestra / 4, boundary = a0, fill = col_geo[1], colour = NA) +
+  geom_vline(xintercept = a0, linetype = 2, colour = col_geo[2]) +
+  labs(title = paste("Risonanza", p$risonanza, "con il gigante"),
+       subtitle = paste0("Finestra di semiampiezza ", format(p$finestra, decimal.mark = ","),
+                         " UA (ombreggiata) e bande laterali"),
+       x = "Semiasse maggiore [UA]", y = "Asteroidi per classe")
+plots <- list(g1, g2)
+
+
+
+Attorno alla 3:1 la lacuna occupa quasi tutta la finestra e le bande hanno densità simili. Con la 2:1 la banda esterna cade sul bordo della fascia, e il conteggio atteso, 35,5, è sottostimato.
+
+
+
+INTERPRETAZIONE
+
+Con i parametri iniziali la finestra centrata sulla risonanza 3:1 contiene 12 semiassi contro 63 attesi dalle bande laterali. Le altre risonanze danno 19 contro 94 alla 5:2, 46 contro 98 alla 7:3 e 10 contro 35,5 alla 2:1. Le probabilità di Poisson sono così piccole che le lacune non possono derivare da fluttuazioni di una densità continua: sono un deficit reale nel catalogo.
+
+Le distanze istantanee non mostrano lo stesso deficit: alla 3:1 la finestra contiene 69 asteroidi contro 75 attesi. Un asteroide con semiasse vicino a una risonanza ma eccentricità 0,1 percorre distanze in un intervallo largo circa 0,5 UA, e le orbite vicine riempiono la zona della lacuna. Le lacune di Kirkwood sono quindi una proprietà della distribuzione dei semiassi, che si calcola dalle orbite e si osserva soltanto dopo averle determinate.
+
+
+
+Un modello della densità ai lati della risonanza, per esempio una retta adattata alle bande o un modello di Poisson per i conteggi delle classi, darebbe un numero atteso con la sua incertezza, da combinare nel confronto con la finestra.
+
+Una stima della densità con nucleo, al posto dell’istogramma, sostituisce la scelta delle classi con quella della larghezza del nucleo; la lacuna resta visibile soltanto se la larghezza è minore della sua.
+
+
+
+LIMITI E CONTROLLI
+
+Scegliere la larghezza delle classi o la finestra dopo aver guardato i dati per massimizzare l’effetto rende la probabilità di Poisson troppo ottimista.
+
+Una lacuna nell’istogramma di un catalogo reale può dipendere anche da effetti di selezione osservativa; nel catalogo sintetico questa causa è esclusa per costruzione.

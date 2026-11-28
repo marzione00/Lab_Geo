@@ -118,9 +118,23 @@ L’ospitalità è una metafora didattica riferita all’esploratore umano, non 
 
 Ogni missione comprende prosa, formula con simboli e unità, controlli interattivi, codice R commentato, figure ggplot e un archivio `project.zip` autonomo. Dati, risposte originali e provenienza si trovano in `assets/research/<id>/`; i metadati didattici in `content/research-<id>.json`. Il motore verifica SHA-256 del CSV locale prima di eseguire R, senza interrogare API esterne durante la visita. La data di acquisizione e la selezione del campione sono esplicite.
 
-Per rigenerare figure e verifiche con R, installare `ggplot2` e `jsonlite`, quindi eseguire `npm run research:check` e `npm run research:package`. Il controllo nativo verifica 143 combinazioni iniziali ed estreme; `qa/research-r.json` riporta ambiente e risultati. I dati vengono aggiornati soltanto con una nuova acquisizione documentata, mantenendo risposte originali, filtri e impronte.
+Per rigenerare figure e verifiche con R, installare `ggplot2` e `jsonlite`, quindi eseguire `npm run research:check` e `npm run research:package`. Il controllo nativo verifica 328 combinazioni iniziali ed estreme, 143 per le missioni e 185 per i casi di studio degli oggetti notevoli; `qa/research-r.json` riporta ambiente e risultati. I dati vengono aggiornati soltanto con una nuova acquisizione documentata, mantenendo risposte originali, filtri e impronte.
 
 Le annotazioni rimangono nel taccuino delle esplorazioni e non modificano il progresso del corso.
+
+## Casi di studio degli oggetti notevoli
+
+Ogni oggetto notevole ha, sotto la scena, un caso di studio statistico con la stessa struttura delle missioni: problema, controlli, codice R eseguibile nel browser, figure, soluzione ragionata e pacchetto `project.zip`. Le osservazioni sono sintetiche e provengono dai modelli fisici che disegnano le scene, per cui ogni stima può essere confrontata con il valore del modello.
+
+| Oggetto | Dati sintetici | Metodo statistico |
+|---|---|---|
+| Fascia di Lapis | Semiassi, eccentricità e distanze di 3000 asteroidi | Conteggi nella finestra di una risonanza e nelle bande laterali, probabilità di Poisson, istogrammi |
+| Binaria Diade | 468 misure di flusso in quattro notti | Periodogramma dei minimi quadrati con serie di Fourier, curva ripiegata, periodi alias |
+| Pulsar Faro | 90 tempi di arrivo degli impulsi in due anni | Minimi quadrati pesati per il polinomio della fase, residui di temporizzazione |
+| Cometa Clio | 160 magnitudini totali lungo un passaggio al perielio | Regressione della magnitudine ridotta sul logaritmo della distanza, selezione per regime fisico |
+| Buco nero Erebo | 40 posizioni astrometriche di una stella dal 1995 al 2025 | Minimi quadrati non lineari con `optim`, errori dalla curvatura, propagazione alla massa |
+
+I campioni sono generati da `scripts/objects/casi-studio.mjs` con semi fissi; ogni `provenance.json` riporta parametri del modello, passaggi della generazione e limiti. I metadati didattici si trovano in `content/research-oggetto-<nome>.json`, le guide alle soluzioni in `content/solution-guides-research.json`.
 
 ## Avvio rapido
 

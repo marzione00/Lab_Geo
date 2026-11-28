@@ -1,0 +1,72 @@
+{
+  "id": "oggetto-diade",
+  "worldId": null,
+  "object": "binaria",
+  "synthetic": true,
+  "level": 4,
+  "title": "Periodo ed eclisse nella curva di luce di Diade",
+  "question": "Quale periodo orbitale si ricava da quattro notti di fotometria con lacune e fluttuazioni, e quanto dipende dal modello usato per il periodogramma?",
+  "narrative": [
+    "La nana rossa di Diade cede gas alla nana bianca attraverso il punto lagrangiano interno; il gas forma un disco e, dove il flusso colpisce il bordo, un punto caldo. Visto quasi di taglio, il sistema mostra a ogni orbita un’eclisse, quando la nana rossa passa davanti al disco, e una gobba che la precede, dovuta al punto caldo rivolto verso l’osservatore.",
+    "Le misure sintetiche coprono quattro notti con cadenza di tre minuti: il 15% dei punti manca e la luce del disco fluttua di qualche percento, come nelle variabili cataclismiche reali. Fra una notte e l’altra restano circa diciassette ore senza dati.",
+    "Il periodogramma dei minimi quadrati adatta a ogni periodo di prova una serie di Fourier e misura la frazione di varianza spiegata. Con una sola armonica, il caso equivalente al periodogramma di Lomb e Scargle, un’eclisse stretta è descritta male e il massimo può cadere a metà del periodo vero."
+  ],
+  "prerequisites": [
+    "M07",
+    "M09"
+  ],
+  "preparation": "Regressione lineare con più predittori, funzioni seno e coseno, serie temporali con campionamento irregolare.",
+  "steps": [
+    "Esegui il periodogramma con 4 armoniche e leggi il periodo stimato e la frazione di varianza spiegata.",
+    "Riduci le armoniche a 1 e spiega perché il massimo si sposta.",
+    "Osserva la curva ripiegata: individua l’eclisse e la gobba e confronta la durata dell’eclisse con la risoluzione delle classi di fase."
+  ],
+  "limitations": [
+    "La curva di luce del modello approssima la nana rossa con una sfera e trascura la sua luce: l’eclisse risulta quasi totale.",
+    "Le lacune fra le notti producono periodi alias, massimi secondari a frequenze che differiscono di un ciclo al giorno.",
+    "La durata dell’eclisse è misurata su classi di fase di 0,02, circa 4 minuti; un valore più preciso richiede un modello della forma dell’eclisse."
+  ],
+  "sources": [
+    {
+      "label": "J. T. VanderPlas · Understanding the Lomb-Scargle Periodogram (arXiv 1703.09824)",
+      "url": "https://arxiv.org/pdf/1703.09824"
+    },
+    {
+      "label": "J. D. Scargle (1982) · Statistical aspects of spectral analysis of unevenly spaced data",
+      "url": "https://asaip.psu.edu/recent-papers/pre-2010-p3/studies-in-astronomical-time-series-analysis-ii-statistical-aspects-of-spectral-analysis-of-unevenly-spaced-data"
+    },
+    {
+      "label": "Feline e colleghi · eclissi di DV UMa e XZ Eri (arXiv astro-ph/0409184)",
+      "url": "https://arxiv.org/pdf/astro-ph/0409184"
+    },
+    {
+      "label": "Court e colleghi (2019) · Z Chameleontis osservata da TESS",
+      "url": "https://eprints.soton.ac.uk/432968/1/1907.08458.pdf"
+    }
+  ],
+  "controls": [
+    {
+      "key": "armoniche",
+      "type": "number",
+      "label": "Armoniche della serie di Fourier",
+      "value": 4,
+      "min": 1,
+      "max": 8,
+      "step": 1,
+      "help": "Con una armonica il modello è una sinusoide; più armoniche descrivono forme più strette."
+    },
+    {
+      "key": "seed",
+      "type": "number",
+      "label": "Seme riproducibile",
+      "help": "Il seme interviene soltanto nelle operazioni di campionamento; con questi dati i risultati restano invariati.",
+      "value": 2026,
+      "min": 1,
+      "max": 9999,
+      "step": 1
+    }
+  ],
+  "code": "# Griglia di frequenze fra 1 e 6 ore di periodo, con passo fine rispetto alla durata delle osservazioni.\ndurata <- diff(range(observations$tempo_h))\nfreq <- seq(1 / 6, 1, by = 1 / (10 * durata))\ny <- observations$flusso\ntss <- sum((y - mean(y))^2)\n\n# Periodogramma dei minimi quadrati: per ogni periodo una serie di Fourier con p$armoniche armoniche.\npotenza <- vapply(freq, function(fr) {\n  fase <- 2 * pi * fr * observations$tempo_h\n  armoniche <- lapply(seq_len(p$armoniche), function(k) cbind(cos(k * fase), sin(k * fase)))\n  X <- cbind(1, do.call(cbind, armoniche))\n  1 - sum(.lm.fit(X, y)$residuals^2) / tss\n}, numeric(1))\nperiodo <- 1 / freq[which.max(potenza)]\n\n# Curva ripiegata sul periodo stimato e media per classi di fase;\n# la fase 0 è il centro della classe con il flusso medio minimo.\nfase <- (observations$tempo_h / periodo) %% 1\nclassi <- cut(fase, seq(0, 1, length.out = 51), include.lowest = TRUE)\nmedia <- tapply(observations$flusso, classi, mean)\nminimo <- seq(0.01, 0.99, by = 0.02)[which.min(media)]\nfase <- ((fase - minimo + 0.5) %% 1) - 0.5\nclassi <- cut(fase, seq(-0.5, 0.5, length.out = 51), include.lowest = TRUE)\nmedia <- tapply(observations$flusso, classi, mean)\ncentri <- seq(-0.49, 0.49, by = 0.02)\nfuori <- median(media[abs(centri) > 0.15])\nprofondita <- 1 - min(media) / fuori\nsotto <- centri[media < (fuori + min(media)) / 2]\ndurata_min <- (max(sotto) - min(sotto) + 0.02) * periodo * 60\ndata <- data.frame(fase = centri, flusso_medio = as.numeric(media))\nmetrics <- metric(\n  \"Misure\" = nrow(observations),\n  \"Periodo stimato [h]\" = f(periodo, 4),\n  \"Frazione di varianza spiegata\" = f(max(potenza)),\n  \"Profondità dell’eclisse\" = f(profondita),\n  \"Durata dell’eclisse a metà profondità [min]\" = f(durata_min)\n)\n\n# Periodogramma e curva di luce ripiegata con la media per classi di fase.\ng1 <- ggplot(data.frame(periodo = 1 / freq, potenza = potenza), aes(x = periodo, y = potenza)) +\n  geom_line(colour = col_geo[1]) + geom_vline(xintercept = periodo, linetype = 2, colour = col_geo[2]) +\n  labs(title = \"Periodogramma dei minimi quadrati\",\n       subtitle = paste(p$armoniche, \"armoniche per ogni periodo di prova\"),\n       x = \"Periodo di prova [ore]\", y = \"Frazione di varianza spiegata\")\ng2 <- ggplot(data.frame(fase = fase, flusso = observations$flusso), aes(x = fase, y = flusso)) +\n  geom_point(colour = col_geo[1], alpha = 0.45, size = 1.4) +\n  geom_line(data = data, aes(x = fase, y = flusso_medio), colour = col_geo[2], linewidth = 1) +\n  labs(title = \"Curva di luce ripiegata\",\n       subtitle = paste0(\"Periodo di \", format(round(periodo, 4), decimal.mark = \",\"),\n                         \" ore; linea: media per classi di fase\"),\n       x = \"Fase orbitale (0 = centro dell’eclisse)\", y = \"Flusso relativo\")\nplots <- list(g1, g2)\n",
+  "formula": "\\begin{gathered}y(t)=\\beta_0+\\sum_{k=1}^{K}\\big(a_k\\cos k\\varphi+b_k\\sin k\\varphi\\big)+\\varepsilon\\\\ \\varphi=\\frac{2\\pi t}{P}\\end{gathered}",
+  "formulaExplanation": "Per ogni periodo di prova P il modello è lineare nei coefficienti e si stima con i minimi quadrati; la frazione di varianza spiegata misura quanto la curva ripiegata su P sia regolare. K è il numero di armoniche e φ la fase orbitale in radianti."
+}
