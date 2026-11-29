@@ -288,7 +288,7 @@ Non viene dichiarata un’immunità agli attacchi, né una certificazione OWASP.
 | `npm run lint` | ESLint, Stylelint e Prettier; il numero di funzioni oltre la complessità 15 non può aumentare (`qa/lint-baseline.json`) |
 | `npm run check:modules` | Ogni variabile globale letta durante il caricamento è definita da uno script precedente in `index.html` |
 | `npm run coverage` | Copertura dei sorgenti di `src/` raggiunta dai test Node |
-| `node scripts/characterize-routes.mjs` | Istantanee jsdom di 32 rotte, da confrontare prima e dopo un refactoring |
+| `node scripts/characterize-routes.mjs` | Istantanee jsdom di 34 rotte, da confrontare prima e dopo un refactoring |
 | `npm run test:consistency` | Coerenza editoriale, schede dei moduli, copie del catalogo, archivi scaricabili e collegamenti locali |
 | `npm run test:dom` | Navigazione, 1.730 espressioni matematiche, compatibilità SVG e blocco dell’esecuzione automatica del codice importato |
 | `npm run test:security` | Regressioni degli ingressi e controllo di dipendenze, CSP, SRI e workflow; richiede `dist/` aggiornato |

@@ -11,23 +11,25 @@ if (process.argv[2] === '--compare') {
   );
   process.exit(changed.length ? 1 : 0);
 }
-const { JSDOM, ResourceLoader, VirtualConsole } = await import('jsdom');
+const { JSDOM, VirtualConsole, requestInterceptor } = await import('jsdom');
 const dist = path.resolve('dist'),
   out = process.argv[2];
-class Local extends ResourceLoader {
-  fetch(url) {
-    const u = new URL(url);
-    const f = path.resolve(dist, '.' + u.pathname);
-    return fs.existsSync(f) ? Promise.resolve(fs.readFileSync(f)) : null;
-  }
-}
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+// Files of dist only; anything else answers 404.
+const local = requestInterceptor(request => {
+  const f = path.resolve(dist, '.' + new URL(request.url).pathname);
+  if (!fs.existsSync(f)) return new Response(null, { status: 404 });
+  return new Response(fs.readFileSync(f), {
+    headers: { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' },
+  });
+});
 const vc = new VirtualConsole();
 const errors = [];
 vc.on('jsdomError', e => errors.push(e.message));
 const dom = new JSDOM(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), {
   url: 'https://geostat.test/#catalogo',
   runScripts: 'dangerously',
-  resources: new Local(),
+  resources: { interceptors: [local] },
   pretendToBeVisual: true,
   virtualConsole: vc,
   beforeParse(w) {

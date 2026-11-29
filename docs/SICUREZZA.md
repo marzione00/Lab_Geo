@@ -68,7 +68,7 @@ L’inventario `security/vendor-integrity.json` comprende 249 file. Ulteriori co
 
 MathJax 3.2.2 è conservato per compatibilità con le formule esistenti; la configurazione limita le estensioni TeX a quelle necessarie, escludendo caricamento dinamico ed estensioni HTML. Le formule del corso sono contenuti revisionati, non input degli studenti. Le segnalazioni che riguardano MathJax incorporato in altre applicazioni, per esempio ambienti desktop con accesso a Node, non vanno trasferite automaticamente al modello del browser; l’upstream deve comunque essere monitorato e gli aggiornamenti sottoposti al collaudo di tutte le formule.
 
-Playwright 1.65.0 e greenlet 3.5.6 sono fissati con gli hash dei wheel ufficiali PyPI. Le versioni dei browser di collaudo non determinano la versione del browser utilizzata dagli studenti, che deve essere aggiornata dal proprietario del dispositivo. Dependabot propone aggiornamenti delle dipendenze npm, Python e delle azioni dirette; le dipendenze transitive interne alle azioni e i componenti R richiedono anche la revisione degli avvisi upstream.
+Playwright 1.65.2 e greenlet 3.5.6 sono fissati con gli hash dei wheel ufficiali PyPI. Le versioni dei browser di collaudo non determinano la versione del browser utilizzata dagli studenti, che deve essere aggiornata dal proprietario del dispositivo. Dependabot propone aggiornamenti delle dipendenze npm, Python e delle azioni dirette; le dipendenze transitive interne alle azioni e i componenti R richiedono anche la revisione degli avvisi upstream.
 
 ## Dati e riservatezza
 
