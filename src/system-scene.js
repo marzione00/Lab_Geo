@@ -65,8 +65,22 @@
       chart.dataset.renderer = renderer.kind;
       chart.classList.add('scene-ready');
     }
-    // Reduce only the volume pass when frames are slow; preserve the 3D renderer.
-    const slowFrames = root.GeoCore?.frameWatch?.() || (() => false);
+    // Slow frames reduce first the volume pass, then the drawing resolution in two steps; the 3D renderer
+    // stays. Each step restarts the frame watch, so the next one is judged on frames drawn after it.
+    const watch = () => root.GeoCore?.frameWatch?.() || (() => false);
+    let slowFrames = watch(),
+      relief = 0,
+      resolution = 1;
+    function relieve() {
+      if (relief > 2) return;
+      if (relief === 0) renderer.reduceDetail?.();
+      else {
+        resolution = relief === 1 ? 0.72 : 0.5;
+        resize();
+      }
+      relief++;
+      slowFrames = watch();
+    }
     const rings = chart.querySelector('.system-rings');
     const overlay = chart.querySelector('.system-orbits'),
       orbitPaths = [...overlay.querySelectorAll('path')],
@@ -75,7 +89,7 @@
       const r = chart.getBoundingClientRect();
       width = Math.max(1, r.width);
       height = Math.max(1, r.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.7, 1900 / width);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.7, 1900 / width) * resolution;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       invalidate();
@@ -157,7 +171,7 @@
       return true;
     }
     function advance(now) {
-      if (renderer?.kind === 'webgl' && last && slowFrames(now - last)) renderer.reduceDetail?.();
+      if (renderer?.kind === 'webgl' && last && slowFrames(now - last)) relieve();
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
       if (!paused()) {
