@@ -3,31 +3,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-const { JSDOM, ResourceLoader, VirtualConsole } = await import(process.env.JSDOM_MODULE || 'jsdom');
+const { JSDOM, VirtualConsole, requestInterceptor } = await import(process.env.JSDOM_MODULE || 'jsdom');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   dist = path.join(root, 'dist');
 const errors = [];
-class LocalResources extends ResourceLoader {
-  fetch(url) {
-    const u = new URL(url);
-    if (u.origin !== 'https://geostat.test') {
-      errors.push('Richiesta esterna: ' + url);
-      return null;
-    }
-    const f = path.resolve(dist, '.' + u.pathname);
-    if (!f.startsWith(dist + path.sep) || !fs.existsSync(f)) {
-      errors.push('Risorsa assente: ' + u.pathname);
-      return null;
-    }
-    return Promise.resolve(fs.readFileSync(f));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+// Only files of dist are served: external requests and missing files are recorded as errors.
+const localResources = requestInterceptor(request => {
+  const u = new URL(request.url);
+  if (u.origin !== 'https://geostat.test') {
+    errors.push('Richiesta esterna: ' + request.url);
+    return Response.error();
   }
-}
+  const f = path.resolve(dist, '.' + u.pathname);
+  if (!f.startsWith(dist + path.sep) || !fs.existsSync(f)) {
+    errors.push('Risorsa assente: ' + u.pathname);
+    return new Response(null, { status: 404 });
+  }
+  const type = types[path.extname(f)] || 'application/octet-stream';
+  return new Response(fs.readFileSync(f), { headers: { 'Content-Type': type } });
+});
 const vc = new VirtualConsole();
 vc.on('jsdomError', e => errors.push(e.message));
 const dom = new JSDOM(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), {
   url: 'https://geostat.test/#catalogo',
   runScripts: 'dangerously',
-  resources: new LocalResources(),
+  resources: { interceptors: [localResources] },
   pretendToBeVisual: true,
   virtualConsole: vc,
   beforeParse(w) {
